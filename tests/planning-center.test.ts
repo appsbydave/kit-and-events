@@ -155,7 +155,7 @@ describe("Planning Center import", () => {
     expect(cleanToken(" ab12 \n cd34\u200B\u00A0")).toBe("ab12cd34");
     const other = await makeOrg();
     const says: Fetch = async () => ({ ok: false, status: 401, json: async () => ({ errors: [{ title: "Unauthorized", detail: "Invalid token" }] }) });
-    await expect(connect(other.admin, { appId: "x", secret: "y" }, says)).rejects.toThrow(/it said: "Unauthorized: Invalid token".*Personal Access Tokens/);
+    await expect(connect(other.admin, { appId: "x", secret: "y" }, says)).rejects.toThrow(/it said: "Unauthorized: Invalid token".*personal_access_tokens/);
     // A secret pasted with a trailing line break still connects.
     await connect(other.admin, { appId: " app1 ", secret: "s3cret\n" }, fake);
     expect((await getConnection(other.admin)).connected).toBe(true);

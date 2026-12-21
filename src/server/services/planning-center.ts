@@ -1,7 +1,7 @@
 /**
  * Planning Center import: Calendar events and Services plans.
  *
- * Uses a Planning Center Personal Access Token (Application ID + secret, sent
+ * Uses a Planning Center Personal Access Token (Client ID + secret, sent
  * with HTTP Basic auth, as Planning Center documents for a single church's
  * own server). The secret is stored encrypted with SETTINGS_ENCRYPTION_KEY.
  *
@@ -78,9 +78,9 @@ async function pcoGet(creds: Creds, path: string, f: Fetch) {
     const detail = await pcoErrorDetail(res);
     console.warn("[planning-center]", res.status, path.replace(/\?.*/, ""), detail ?? "(no error detail)", `app id length ${creds.appId.length}, secret length ${creds.secret.length}`);
     if (res.status === 401) throw new DomainError(
-      "Planning Center didn't accept the Application ID and secret" + (detail ? ` (it said: "${detail}")` : "") + ". Make sure they come from the Personal Access Tokens section, not from an OAuth application, and copy both again.");
+      "Planning Center didn't accept the Client ID and secret" + (detail ? ` (it said: "${detail}")` : "") + ". Create a new token at api.planningcenteronline.com/personal_access_tokens (not an OAuth application) and copy its Client ID and Secret.");
   }
-  if (res.status === 401) throw new DomainError("Planning Center didn't accept the Application ID and secret. Check them, or create a new Personal Access Token.");
+  if (res.status === 401) throw new DomainError("Planning Center didn't accept the Client ID and secret. Create a new token at api.planningcenteronline.com/personal_access_tokens and copy both again.");
   if (res.status === 403) throw new DomainError("This Planning Center token can't see that part of Planning Center. The person who made it needs access to Calendar or Services.", "forbidden");
   if (res.status === 429) throw new DomainError("Planning Center is limiting requests right now. Wait a minute and try again.");
   if (!res.ok) throw new DomainError(`Planning Center returned an error (${res.status}). Try again later.`);
@@ -216,7 +216,7 @@ async function creds(actor: Actor, sql = rootSql): Promise<Creds> {
 /** Check the token against Planning Center, then store it (secret encrypted). */
 export async function connect(actor: Actor, input: { appId: string; secret: string }, f: Fetch = defaultFetch, sql = rootSql) {
   const appId = cleanToken(input.appId), secret = cleanToken(input.secret);
-  if (!appId || !secret) throw new DomainError("Enter both the Application ID and the secret.");
+  if (!appId || !secret) throw new DomainError("Enter both the Client ID and the Secret.");
   try {
     await pcoGet({ appId, secret }, "/calendar/v2/event_instances?filter=future&per_page=1", f);
   } catch (e) {

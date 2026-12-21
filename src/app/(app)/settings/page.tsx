@@ -52,7 +52,7 @@ export default async function SettingsPage() {
         <Panel title="Planning Center" className="mb-5">
           {pco.connected ? (
             <div className="grid gap-2 text-sm">
-              <p>Connected{pco.by && <> by {pco.by}</>}{pco.connectedAt && <> on {fmtDateTime(pco.connectedAt)}</>} (Application ID <span className="font-mono">{pco.appId}</span>).
+              <p>Connected{pco.by && <> by {pco.by}</>}{pco.connectedAt && <> on {fmtDateTime(pco.connectedAt)}</>} (Client ID <span className="font-mono">{pco.appId}</span>).
                 Event managers can now <Link href="/events/planning-center" className="underline">import events from Planning Center</Link>.</p>
               <ActionForm action={disconnectPlanningCenterAction} submitLabel="Disconnect" submitClass="btn btn-secondary">
                 <p className="text-xs text-muted">Disconnecting keeps events already imported.</p>
@@ -61,11 +61,12 @@ export default async function SettingsPage() {
           ) : (
             <ActionForm action={connectPlanningCenterAction} submitLabel="Connect Planning Center" pendingLabel="Checking…" className="grid gap-3 md:grid-cols-2">
               <p className="text-sm md:col-span-2">
-                Go to <a href="https://api.planningcenteronline.com/oauth/applications" className="underline" target="_blank" rel="noreferrer">api.planningcenteronline.com/oauth/applications</a> while
-                signed in to Planning Center as someone who can see Calendar and/or Services. Under <strong>Personal Access Tokens</strong> (not &ldquo;OAuth applications&rdquo;), create a new token,
-                then paste its Application ID and Secret here. The secret is stored encrypted and never shown again.
+                While signed in to Planning Center as someone who can see Calendar and/or Services, open{" "}
+                <a href="https://api.planningcenteronline.com/personal_access_tokens" className="underline" target="_blank" rel="noreferrer">api.planningcenteronline.com/personal_access_tokens</a>,
+                press <strong>Create token</strong>, then paste its <strong>Client ID</strong> and <strong>Secret</strong> here. Planning Center shows the secret only once.
+                It is stored here encrypted and never shown again. (Don&apos;t use an &ldquo;OAuth application&rdquo;: its ID and secret won&apos;t work.)
               </p>
-              <Field label="Application ID" name="pcoAppId"><input id="pcoAppId" name="pcoAppId" className="input font-mono" required autoComplete="off" /></Field>
+              <Field label="Client ID" name="pcoAppId"><input id="pcoAppId" name="pcoAppId" className="input font-mono" required autoComplete="off" /></Field>
               <Field label="Secret" name="pcoSecret"><input id="pcoSecret" name="pcoSecret" type="password" className="input font-mono" required autoComplete="off" /></Field>
             </ActionForm>
           )}
