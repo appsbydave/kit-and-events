@@ -121,7 +121,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Issues & maintenance module (PR #5): `issues` table (migration 0006), report from inventory / pick list / returns (damaged returns and missing items raise issues automatically), severity, assignee, expected completion, status, move for repair, close as repaired / no fault / found / written off (write-off needs `stock.adjust`), history on issue, product and event. Tests: `tests/issues.test.ts`, browser `tests/e2e/issues.mjs`
 - [ ] Issue photographs (needs file storage; deferred)
 - [x] Stocktakes (`/stocktakes`, migration 0008): start for a location and everything inside it, optionally one category; expected = what was stored there at the start (snapshot); count bulk quantities and found/not found for tagged items; add stock found that wasn't listed; submit; each difference reconciled by `stocktake.reconcile` with a required note (bulk: audited `correction` with the ST reference; tagged item not found: issue + `mark_missing`; or keep records). Refuses to correct a line whose stock moved after the count began. Items out at events, in transit, quarantined or missing are listed separately and never treated as missing. Printable count sheet, cancel, CSV export. Tests: tests/stocktakes.test.ts, tests/e2e/stocktakes.mjs
-- [ ] Reports (availability, by location, shortages, conflicts, overdue, missing, damaged, awaiting put-away, utilisation, movement history, maintenance, low stock, stocktake)
+- [x] Reports (`/reports`, `reports.view`): availability for a date range (peak booking, free, over-booked), upcoming shortages, inventory by location, low stock, awaiting put-away, overdue returns, missing, damaged/out of service, open maintenance, utilisation, movement history, stocktake results. All live from the records, printable on A4, CSV download (`/api/report/[kind]`, needs `data.export`, audited). Tests: tests/reports.test.ts, tests/e2e/reports.mjs
 - [ ] Settings: branding (app name, logo), users and roles UI, default turnaround
 - [ ] Optional email notifications
 
@@ -163,7 +163,6 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 
 ## Known limitations / honest notes
 
-- No UI yet for reports. That nav item shows a "not built yet" page rather than fake buttons.
 - `autoAllocate` reserves line by line in separate transactions; a mid-way failure leaves
   earlier lines reserved (correct, never over-booked, but not all-or-nothing).
 - Login throttle is in-memory per server process.
