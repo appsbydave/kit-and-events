@@ -26,7 +26,7 @@ export default async function LocationPage({ params }: PageProps<"/locations/[id
       <PageHeader
         title={loc.name}
         subtitle={<>{loc.crumb} · {LOCATION_TYPE_LABEL[loc.type as keyof typeof LOCATION_TYPE_LABEL]}{loc.code ? ` · ${loc.code}` : ""}{loc.is_archived ? " · Archived" : ""}</>}
-        actions={<PrintButton label="Print location inventory" />}
+        actions={<div className="flex gap-2 no-print"><Link href={`/labels?kind=locations&under=${id}`} className="btn btn-secondary">QR labels</Link><PrintButton label="Print location inventory" /></div>}
       />
       {loc.access_instructions && <p className="mb-4 text-sm"><strong>Access:</strong> {loc.access_instructions}</p>}
       <div className="grid gap-5">

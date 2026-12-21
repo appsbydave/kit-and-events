@@ -68,3 +68,14 @@ body { background: var(--color-canvas); color: var(--color-ink); font-family: va
   .tbl th, .tbl td { padding: 3px 6px; }
 }
 .checkbox-box { display: inline-block; width: 14px; height: 14px; border: 1.5px solid #333; border-radius: 2px; vertical-align: middle; }
+
+/* QR label sheets: 3 × 8 on A4 (70 × 37 mm). */
+.labels-sheet { page: labels; display: grid; grid-template-columns: repeat(3, 70mm); grid-auto-rows: 37mm; background: #fff; width: 210mm; }
+.label { display: flex; gap: 2.5mm; align-items: center; padding: 3mm; border: 1px dashed #ccc; overflow: hidden; break-inside: avoid; }
+.label-qr { flex: 0 0 26mm; width: 26mm; height: 26mm; }
+.label-qr svg { width: 100%; height: 100%; }
+@page labels { size: A4; margin: 0; }
+@media print {
+  .labels-sheet { margin: 0 !important; }
+  .label { border: none; }
+}

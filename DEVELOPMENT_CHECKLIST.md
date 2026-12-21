@@ -110,13 +110,13 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Reconciliation summary + close event; closing with anything outstanding needs `events.close_with_exception` and a written note, and releases unpicked reservations
 - [x] Event status moves forward from real movements only (preparing → ready for dispatch → dispatched → returning → reconciliation); never marks anything returned because the event ended
 - [x] Operations workspace `/operations`: to pick (next 7 days), ready to dispatch, out at events (overdue flagged), awaiting put-away, quarantined, stored away from home
-- [ ] Global returns workspace by asset tag scan → Phase 4 with QR/barcode scanning
+- [x] Global returns by asset tag: `/scan` finds the asset's event from its custody, receives it back (with condition) where you scanned, and puts it away (Phase 4, PR #7)
 
 ## Phase 4: extended operations
 
 - [x] CSV import (PR #6, `/data`): templates, preview with nothing saved, column auto-mapping plus manual mapping, validation, duplicate detection in file and against the database, explicit create-only vs create-or-update for equipment, import valid rows only on request, summary and audit entry. Locations, equipment, assets, quantity stock (opening balances as `intake` movements). Tests: `tests/imports.test.ts`, browser `tests/e2e/data.mjs`
 - [x] CSV export (`/api/export/[kind]`, `data.export` checked on the server, audited): inventory, balances, assets, locations, requirements, reservations, outstanding, issues/maintenance, movements. Stocktake results come with stocktakes
-- [ ] QR/barcode: label printing, camera scanning, USB/Bluetooth scanner input, location-then-item put-away
+- [x] QR/barcode (PR #7): A4 label sheets for asset tags and locations (`/labels`, QR encodes `<app>/scan?c=CODE` so phone cameras open the app), `/scan` with handheld/keyboard scanner input and camera scanning where the browser supports BarcodeDetector, unknown codes reported, organisation-scoped lookup, scan shelf then item to put away (warns if not its home). Tests: `tests/scan.test.ts`, browser `tests/e2e/scan.mjs`. Location-scan-required put-away as an organisation setting: not yet (optional workflow today)
 - [ ] Inter-site transfers (planned → dispatched → in transit → received → put away)
 - [x] Issues & maintenance module (PR #5): `issues` table (migration 0006), report from inventory / pick list / returns (damaged returns and missing items raise issues automatically), severity, assignee, expected completion, status, move for repair, close as repaired / no fault / found / written off (write-off needs `stock.adjust`), history on issue, product and event. Tests: `tests/issues.test.ts`, browser `tests/e2e/issues.mjs`
 - [ ] Issue photographs (needs file storage; deferred)
