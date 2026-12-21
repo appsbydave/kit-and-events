@@ -14,7 +14,7 @@ const NAV: NavItem[] = [
   { href: "/locations", label: "Locations", icon: "⌖" },
   { href: "/issues", label: "Issues & Maintenance", icon: "⚠", soon: true },
   { href: "/reports", label: "Reports", icon: "≡", soon: true },
-  { href: "/settings", label: "Settings", icon: "⚙", soon: true },
+  { href: "/settings", label: "Settings", icon: "⚙" },
 ];
 
 const TABS: NavItem[] = [
@@ -25,7 +25,8 @@ const TABS: NavItem[] = [
 ];
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const user = await pageUser();
+  // The layout also wraps /account, so it must not bounce users with a temporary password.
+  const user = await pageUser(undefined, { allowTemporaryPassword: true });
   const [org] = await sql<{ app_name: string; name: string; is_demo: boolean }[]>`
     SELECT app_name, name, is_demo FROM organisations WHERE id = ${user.organisationId}`;
   const roles = [...new Set(user.grants.map((g) => ROLE_LABELS[g.role]))].join(", ");
@@ -41,7 +42,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <NavLinks items={NAV} />
         </nav>
         <div className="border-t border-white/15 pt-3 px-3 text-xs text-white/70">
-          <div className="font-medium text-white">{user.displayName}</div>
+          <Link href="/account" className="font-medium text-white hover:underline">{user.displayName}</Link>
           <div>{roles}</div>
           <form action={logoutAction} className="mt-2">
             <button className="underline">Sign out</button>

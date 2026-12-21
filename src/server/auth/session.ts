@@ -13,6 +13,8 @@ export interface CurrentUser {
   email: string;
   displayName: string;
   grants: RoleGrant[];
+  /** Signed in with a temporary password that must be changed before doing anything else. */
+  mustChangePassword: boolean;
 }
 
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -41,8 +43,8 @@ export async function destroySession() {
 }
 
 export async function loadUserByToken(token: string): Promise<CurrentUser | null> {
-  const rows = await sql<{ id: string; organisation_id: string; email: string; display_name: string }[]>`
-    SELECT u.id, u.organisation_id, u.email, u.display_name
+  const rows = await sql<{ id: string; organisation_id: string; email: string; display_name: string; must_change_password: boolean }[]>`
+    SELECT u.id, u.organisation_id, u.email, u.display_name, u.must_change_password
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ${hashToken(token)} AND s.expires_at > now() AND u.is_active`;
   const u = rows[0];
@@ -53,6 +55,7 @@ export async function loadUserByToken(token: string): Promise<CurrentUser | null
     email: u.email,
     displayName: u.display_name,
     grants: await loadGrants(u.id),
+    mustChangePassword: u.must_change_password,
   };
 }
 
@@ -72,6 +75,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 export async function requireUser(): Promise<CurrentUser> {
   const u = await getCurrentUser();
   if (!u) throw new DomainError("Please sign in.", "unauthenticated");
+  if (u.mustChangePassword) throw new DomainError("Please change your temporary password first (My account).", "forbidden");
   return u;
 }
 
@@ -88,3 +92,9 @@ export async function requirePermission(perm: Permission, siteId?: string | null
 
 export const can = (user: CurrentUser, perm: Permission, siteId?: string | null) =>
   hasPermission(user.grants, perm, siteId);
+
+/** Id (hash) of the current request's session, so a password change can keep it. */
+export async function currentSessionId(): Promise<string | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return token ? hashToken(token) : null;
+}
