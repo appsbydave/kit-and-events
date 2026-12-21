@@ -40,3 +40,7 @@ export function dateToLondonLocal(d: Date | string): string {
   const g = (k: string) => parts.find((p) => p.type === k)!.value;
   return `${g("year")}-${g("month")}-${g("day")}T${g("hour") === "24" ? "00" : g("hour")}:${g("minute")}`;
 }
+
+const whenFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" });
+/** Short, for headings and cards: "Sun 27 Dec, 10:00". */
+export const fmtWhen = (d: Date | string) => `${whenFmt.format(new Date(d)).replace(",", "")}, ${fmtTime(d)}`;

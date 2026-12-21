@@ -71,7 +71,7 @@ export default async function OperationsPage() {
           <EventTable rows={out} tab="returns" what={(e) => <>{n(e.out)} lines still out{e.overdue && <> <Badge tone="bad">Overdue</Badge></>}</>}
             when={(e) => `Due back ${fmtDateTime(e.return_due ?? e.end_at)}`} />
         </Section>
-        <Section title="Awaiting put-away" count={awaiting.length}>
+        <Section id="put-away" title="Awaiting put-away" count={awaiting.length}>
           <StockTable rows={awaiting} where="Now at" />
         </Section>
         <Section title="Quarantined (damaged, faulty or incomplete)" count={quarantined.length}>
@@ -91,8 +91,8 @@ export default async function OperationsPage() {
 
 function due(e: EvRow) { return new Date(e.return_due ?? e.end_at).getTime(); }
 
-function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
-  return <Panel title={`${title} (${count})`}>{count ? <div className="overflow-x-auto -m-4">{children}</div> : <Empty>Nothing here.</Empty>}</Panel>;
+function Section({ id, title, count, children }: { id?: string; title: string; count: number; children: ReactNode }) {
+  return <Panel id={id} title={`${title} (${count})`}>{count ? <div className="overflow-x-auto -m-4">{children}</div> : <Empty>Nothing here.</Empty>}</Panel>;
 }
 
 function EventTable({ rows, tab, what, when }: { rows: EvRow[]; tab: string; what: (e: EvRow) => ReactNode; when: (e: EvRow) => string }) {
