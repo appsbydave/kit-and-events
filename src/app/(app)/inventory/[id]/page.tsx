@@ -100,7 +100,7 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
         </Panel>
 
         {p.tracking_type === "serialised" ? (
-          <Panel title={`Individual assets (${assets.length})`}>
+          <Panel title={`Individual assets (${assets.length})`} actions={assets.length > 0 ? <Link href={`/labels?kind=assets&product=${id}`} className="text-sm underline no-print">QR labels</Link> : undefined}>
             {assets.length ? (
               <div className="overflow-x-auto -m-4"><table className="tbl">
                 <thead><tr><th>Asset tag</th><th>Serial</th><th>Status</th><th>Home location</th><th>Current location</th>{financial && <th className="num">Purchase £</th>}</tr></thead>

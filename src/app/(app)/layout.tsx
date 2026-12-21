@@ -11,6 +11,7 @@ const NAV: NavItem[] = [
   { href: "/inventory", label: "Inventory", icon: "▤" },
   { href: "/kits", label: "Kits & Templates", icon: "◫" },
   { href: "/operations", label: "Operations", icon: "⇄" },
+  { href: "/scan", label: "Scan", icon: "▣" },
   { href: "/locations", label: "Locations", icon: "⌖" },
   { href: "/issues", label: "Issues & Maintenance", icon: "⚠" },
   { href: "/reports", label: "Reports", icon: "≡", soon: true },
@@ -22,7 +23,7 @@ const TABS: NavItem[] = [
   { href: "/", label: "Home", icon: "⌂" },
   { href: "/events", label: "Events", icon: "▦" },
   { href: "/inventory", label: "Inventory", icon: "▤" },
-  { href: "/locations", label: "Locations", icon: "⌖" },
+  { href: "/scan", label: "Scan", icon: "▣" },
 ];
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
