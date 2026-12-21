@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
+// cacheComponents is deliberately OFF: this is an operational app where almost
+// every page reads live stock data per request. See docs/DECISIONS.md (D-004).
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
@@ -12,6 +11,7 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  serverExternalPackages: ["postgres", "bcryptjs"],
 };
 
 export default nextConfig;

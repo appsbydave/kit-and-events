@@ -1,0 +1,17 @@
+# Decisions, assumptions and deviations
+
+| ID | Decision | Reason |
+|---|---|---|
+| D-001 | Plain SQL + postgres.js instead of an ORM | Integrity lives in constraints/triggers and transactional SQL; an ORM would hide it |
+| D-002 | Own session auth rather than Supabase Auth | Portable to any Postgres host; fewer moving parts for a small organisation. Can be swapped |
+| D-003 | Each event occurrence is its own `events` row; series in `event_series` | Spec requires per-occurrence requirements, reservations, checklists and history |
+| D-004 | Next.js `cacheComponents` disabled | Every operational page reads live stock; caching would risk stale availability |
+| D-005 | Bulk stock is grouped into **pools** = (product, home location) | Gives each unit a home without serialising it; put-away target and "misplaced" are well defined; availability is computed per pool |
+| D-006 | Login throttling is in-memory per process | Adequate for a single instance; replace with a DB/Redis counter before scaling out |
+| D-007 | Reservation interval is half-open `[prep_start, return_due + turnaround)` | Touching bookings do not overlap; turnaround gives inspection time |
+| D-008 | Forecast capacity counts items currently out at other events | Their own allocation already occupies the overlapping time; physical readiness is shown separately ("ready now", "at risk") |
+| D-009 | Auto-allocation only uses the event's preferred site | Spec: collecting from another site needs explicit confirmation (tick box) |
+| D-010 | Requirements are deleted (with audit entry) when removed; allocations, movements, events and locations are never deleted | Requirements are planning data; history tables are immutable or archived |
+| D-011 | Demo data lives in its own organisation flagged `is_demo` with an in-app banner | Never mixes invented data with real inventory |
+| D-012 | UK defaults: `en-GB`, `Europe/London`, 24-hour, DD/MM/YYYY; datetime inputs are interpreted as London wall-clock time (BST-aware) | Spec section 1 |
+| D-013 | Single organisation per deployment in practice; schema is multi-organisation (`organisation_id` everywhere, checked in every query) | Cheap to keep; protects against cross-organisation access |
