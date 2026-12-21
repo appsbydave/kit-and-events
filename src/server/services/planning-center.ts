@@ -1,5 +1,5 @@
 /**
- * Planning Center Calendar import.
+ * Planning Center import: Calendar events and Services plans.
  *
  * Uses a Planning Center Personal Access Token (Application ID + secret, sent
  * with HTTP Basic auth, as Planning Center documents for a single church's
@@ -60,15 +60,20 @@ async function pcoGet(creds: Creds, path: string, f: Fetch) {
     throw new DomainError("Couldn't reach Planning Center. Check the internet connection and try again.");
   }
   if (res.status === 401) throw new DomainError("Planning Center didn't accept the Application ID and secret. Check them, or create a new Personal Access Token.");
-  if (res.status === 403) throw new DomainError("This Planning Center token doesn't have access to Calendar. The person who made it needs Calendar access.");
+  if (res.status === 403) throw new DomainError("This Planning Center token can't see that part of Planning Center. The person who made it needs access to Calendar or Services.", "forbidden");
   if (res.status === 429) throw new DomainError("Planning Center is limiting requests right now. Wait a minute and try again.");
   if (!res.ok) throw new DomainError(`Planning Center returned an error (${res.status}). Try again later.`);
   return (await res.json()) as { data: unknown; included?: unknown[]; links?: { next?: string } };
 }
 
+/**
+ * One importable item. `id` is what's stored as the event's external_id:
+ * a Calendar event instance id (digits), or "services:<serviceTypeId>:<planId>".
+ */
 export type PcoInstance = {
   id: string; eventId: string; name: string; startsAt: string; endsAt: string; allDay: boolean;
   location: string | null; summary: string | null; approval: string | null; url: string | null;
+  source: "calendar" | "services"; group: string | null;
 };
 
 type JsonApi = { id: string; type: string; attributes: Record<string, unknown>; relationships?: Record<string, { data?: { id: string; type: string } | null }> };
@@ -82,11 +87,12 @@ function mapInstance(i: JsonApi, events: Map<string, JsonApi>): PcoInstance {
     startsAt: String(i.attributes.starts_at), endsAt: String(i.attributes.ends_at), allDay: Boolean(i.attributes.all_day_event),
     location: s(i.attributes.location), summary: s(ev.summary) ?? s(ev.description), approval: s(ev.approval_status),
     url: s(i.attributes.church_center_url) ?? (evId ? `https://calendar.planningcenteronline.com/events/${evId}` : null),
+    source: "calendar", group: null,
   };
 }
 
-/** Upcoming event instances, soonest first, up to `days` ahead. */
-export async function fetchUpcoming(creds: Creds, days: number, f: Fetch = defaultFetch, now = new Date()): Promise<PcoInstance[]> {
+/** Upcoming Calendar event instances, soonest first, up to `days` ahead. */
+export async function fetchCalendar(creds: Creds, days: number, f: Fetch = defaultFetch, now = new Date()): Promise<PcoInstance[]> {
   const until = now.getTime() + days * 86_400_000;
   const out: PcoInstance[] = [];
   let next: string | undefined = "/calendar/v2/event_instances?filter=future&include=event&per_page=100";
@@ -99,7 +105,72 @@ export async function fetchUpcoming(creds: Creds, days: number, f: Fetch = defau
   return out.filter((i) => new Date(i.startsAt).getTime() <= until && i.approval !== "R").sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
+// ---------------------------------------------------------------- Services
+
+/** A Services plan as one item: from the earliest of its times (rehearsals included, since kit is needed then) to the latest. */
+function mapPlan(p: JsonApi, typeId: string, typeName: string, times: Map<string, JsonApi>): PcoInstance | null {
+  const ts = (p.relationships?.plan_times as { data?: { id: string }[] } | undefined)?.data?.map((d) => times.get(d.id)).filter((t): t is JsonApi => !!t) ?? [];
+  const starts = ts.map((t) => String(t.attributes.starts_at)).filter((x) => x && x !== "null").sort();
+  const ends = ts.map((t) => String(t.attributes.ends_at ?? t.attributes.starts_at)).filter((x) => x && x !== "null").sort();
+  if (!starts.length) return null; // a plan with no times can't be booked yet
+  const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const title = s(p.attributes.title) ?? s(p.attributes.series_title) ?? s(p.attributes.dates) ?? "Service";
+  return {
+    id: `services:${typeId}:${p.id}`, eventId: p.id, name: `${typeName}: ${title}`, startsAt: starts[0], endsAt: ends[ends.length - 1],
+    allDay: false, location: null, summary: s(p.attributes.series_title), approval: null, url: s(p.attributes.planning_center_url),
+    source: "services", group: typeName,
+  };
+}
+
+/** Upcoming Services plans across every service type, soonest first, up to `days` ahead. */
+export async function fetchServices(creds: Creds, days: number, f: Fetch = defaultFetch, now = new Date()): Promise<PcoInstance[]> {
+  const until = now.getTime() + days * 86_400_000;
+  const types = (await pcoGet(creds, "/services/v2/service_types?per_page=100", f)).data as JsonApi[];
+  const out: PcoInstance[] = [];
+  for (const t of types) {
+    const typeName = String(t.attributes.name ?? "Service");
+    let next: string | undefined = `/services/v2/service_types/${t.id}/plans?filter=future&include=plan_times&order=sort_date&per_page=50`;
+    for (let page = 0; next && page < 10; page++) {
+      const body = await pcoGet(creds, next, f);
+      const times = new Map(((body.included ?? []) as JsonApi[]).filter((x) => x.type === "PlanTime").map((x) => [x.id, x]));
+      const plans = (body.data as JsonApi[]).map((p) => mapPlan(p, t.id, typeName, times)).filter((x): x is PcoInstance => !!x);
+      out.push(...plans);
+      // Plans come soonest first, so stop once past the window.
+      next = plans.some((p) => new Date(p.startsAt).getTime() > until) ? undefined : body.links?.next;
+    }
+  }
+  return out.filter((i) => new Date(i.startsAt).getTime() <= until);
+}
+
+/**
+ * Everything importable from both Calendar and Services, soonest first.
+ * A token that can only see one of them still works; the other is noted.
+ */
+export async function fetchUpcoming(creds: Creds, days: number, f: Fetch = defaultFetch, now = new Date()) {
+  const notes: string[] = [];
+  const part = async (label: string, fn: () => Promise<PcoInstance[]>) => {
+    try { return await fn(); } catch (e) {
+      if (e instanceof DomainError && e.code === "forbidden") { notes.push(`This token can't see Planning Center ${label}, so ${label} isn't listed.`); return []; }
+      throw e;
+    }
+  };
+  const items = [...await part("Calendar", () => fetchCalendar(creds, days, f, now)), ...await part("Services", () => fetchServices(creds, days, f, now))];
+  if (notes.length === 2) throw new DomainError("This Planning Center token can't see Calendar or Services. The person who made it needs access to at least one of them.");
+  return { items: items.sort((a, b) => a.startsAt.localeCompare(b.startsAt)), notes };
+}
+
 export async function fetchInstance(creds: Creds, id: string, f: Fetch = defaultFetch) {
+  const svc = /^services:(\d+):(\d+)$/.exec(id);
+  if (svc) {
+    const [type, body] = await Promise.all([
+      pcoGet(creds, `/services/v2/service_types/${svc[1]}`, f),
+      pcoGet(creds, `/services/v2/service_types/${svc[1]}/plans/${svc[2]}?include=plan_times`, f),
+    ]);
+    const times = new Map(((body.included ?? []) as JsonApi[]).filter((x) => x.type === "PlanTime").map((x) => [x.id, x]));
+    const plan = mapPlan(body.data as JsonApi, svc[1], String((type.data as JsonApi).attributes.name ?? "Service"), times);
+    if (!plan) throw new DomainError("That plan no longer has any times in Planning Center, so there's nothing to update from.");
+    return plan;
+  }
   if (!/^\d+$/.test(id)) throw new DomainError("That isn't a Planning Center event.");
   const body = await pcoGet(creds, `/calendar/v2/event_instances/${id}?include=event`, f);
   const events = new Map(((body.included ?? []) as JsonApi[]).filter((x) => x.type === "Event").map((x) => [x.id, x]));
@@ -125,7 +196,12 @@ async function creds(actor: Actor, sql = rootSql): Promise<Creds> {
 export async function connect(actor: Actor, input: { appId: string; secret: string }, f: Fetch = defaultFetch, sql = rootSql) {
   const appId = input.appId?.trim(), secret = input.secret?.trim();
   if (!appId || !secret) throw new DomainError("Enter both the Application ID and the secret.");
-  await pcoGet({ appId, secret }, "/calendar/v2/event_instances?filter=future&per_page=1", f);
+  try {
+    await pcoGet({ appId, secret }, "/calendar/v2/event_instances?filter=future&per_page=1", f);
+  } catch (e) {
+    if (!(e instanceof DomainError && e.code === "forbidden")) throw e;
+    await pcoGet({ appId, secret }, "/services/v2/service_types?per_page=1", f); // Services-only tokens are fine too
+  }
   await sql`UPDATE organisations SET pco_app_id = ${appId}, pco_secret_enc = ${encryptSecret(secret)}, pco_connected_at = now(), pco_connected_by = ${actor.id}
             WHERE id = ${actor.organisationId}`;
   await audit(sql, actor, "organisation", actor.organisationId, "pco.connect", "Connected Planning Center");
@@ -147,17 +223,18 @@ export type PreviewRow = PcoInstance & {
 };
 
 /** Upcoming Planning Center events, each marked new, already imported, or changed since import. */
-export async function previewImport(actor: Actor, days: number, f: Fetch = defaultFetch, sql = rootSql): Promise<PreviewRow[]> {
-  const list = await fetchUpcoming(await creds(actor, sql), days, f);
+export async function previewImport(actor: Actor, days: number, f: Fetch = defaultFetch, sql = rootSql): Promise<{ rows: PreviewRow[]; notes: string[] }> {
+  const { items: list, notes } = await fetchUpcoming(await creds(actor, sql), days, f);
   const ids = list.map((i) => i.id);
   const locals = ids.length ? await sql<{ id: string; reference: string; status: string; external_id: string; external_snapshot: ReturnType<typeof snap> }[]>`
     SELECT id, reference, status, external_id, external_snapshot FROM events
     WHERE organisation_id = ${actor.organisationId} AND external_source = 'planning_center' AND external_id = ANY(${ids})` : [];
   const byExt = new Map(locals.map((l) => [l.external_id, l]));
-  return list.map((i) => {
+  const rows = list.map((i) => {
     const l = byExt.get(i.id);
     return { ...i, local: l ? { id: l.id, reference: l.reference, status: l.status } : null, changes: l ? describeChanges(l.external_snapshot, i) : [] };
   });
+  return { rows, notes };
 }
 
 export function describeChanges(before: ReturnType<typeof snap>, now: PcoInstance) {
@@ -178,7 +255,7 @@ export async function importEvents(
   if (!input.ids.length) throw new DomainError("Tick at least one event to import.");
   if (!(input.prepMinutes >= 0) || !(input.returnMinutes >= 0)) throw new DomainError("Preparation and return times must be zero or more minutes.");
   // Re-read from Planning Center rather than trusting the form.
-  const list = await fetchUpcoming(await creds(actor, sql), input.days, f);
+  const { items: list } = await fetchUpcoming(await creds(actor, sql), input.days, f);
   const wanted = list.filter((i) => input.ids.includes(i.id));
   if (wanted.length !== input.ids.length) throw new DomainError("Some of those events are no longer in Planning Center's upcoming list. Refresh and try again.");
   const [org] = await sql<{ t: number }[]>`SELECT default_turnaround_minutes AS t FROM organisations WHERE id = ${actor.organisationId}`;
@@ -191,7 +268,7 @@ export async function importEvents(
       name: i.name, siteId: input.siteId, venue: i.location, description: i.summary,
       prepStart: new Date(start.getTime() - input.prepMinutes * MIN), startAt: start, endAt: end,
       returnDue: new Date(end.getTime() + input.returnMinutes * MIN), turnaroundMinutes: org.t,
-      notes: "Imported from Planning Center.",
+      notes: i.source === "services" ? "Imported from Planning Center Services." : "Imported from Planning Center Calendar.",
     }, sql, { source: "planning_center", id: i.id, url: i.url, snapshot: snap(i) });
     created.push(i.name);
   }

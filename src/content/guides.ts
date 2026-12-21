@@ -57,7 +57,7 @@ export const GUIDES: Guide[] = [
     body: `
 ## Create an event
 
-1. **Events → Create event**, or start from a template to copy its kit list and suggested times. If the event is already in Planning Center, use **Events → Import from Planning Center** instead: tick the events and they come in as drafts. If someone changes the event in Planning Center later, the import page shows what changed and lets you apply it.
+1. **Events → Create event**, or start from a template to copy its kit list and suggested times. If the event is already in Planning Center, use **Events → Import from Planning Center** instead: tick Calendar events or Services plans and they come in as drafts. A Services plan runs from its first time (including rehearsals) to its last. If someone changes the event in Planning Center later, the import page shows what changed and lets you apply it.
 2. **Preparation starts** is when kit is reserved from, and **Equipment due back** is when it should return. The turnaround after that is time to check kit before anyone else can book it.
 3. Save. You'll go straight to the kit list.
 
@@ -110,7 +110,7 @@ export const GUIDES: Guide[] = [
 ## Planning Center
 
 1. **Settings → Planning Center**: create a Personal Access Token in Planning Center (the link is on that page) and paste its Application ID and secret.
-2. Event managers can then use **Events → Import from Planning Center** to bring in upcoming events as drafts.
+2. Event managers can then use **Events → Import from Planning Center** to bring in upcoming Calendar events and Services plans as drafts. The token's owner needs access to Calendar, Services, or both.
 
 ## Keeping stock accurate
 

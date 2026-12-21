@@ -24,10 +24,35 @@ const resource = (i: (typeof state.instances)[number]) => ({
   relationships: { event: { data: { id: i.event, type: "Event" } } },
 });
 const ev = (i: (typeof state.instances)[number]) => ({ id: i.event, type: "Event", attributes: { name: i.name, summary: "From PCO", approval_status: i.approval } });
+// Services: one service type with two plans; the second has a rehearsal before its service.
+const services = {
+  plans: [
+    { id: "7001", title: "Christmas Day", times: [{ id: "t1", type: "service", starts: "2027-12-25T10:30:00Z", ends: "2027-12-25T12:00:00Z" }] },
+    { id: "7002", title: "Carols by Candlelight", times: [
+      { id: "t2", type: "rehearsal", starts: "2027-12-24T15:00:00Z", ends: "2027-12-24T16:30:00Z" },
+      { id: "t3", type: "service", starts: "2027-12-24T18:00:00Z", ends: "2027-12-24T19:30:00Z" }] },
+    { id: "7003", title: "No times yet", times: [] },
+  ],
+};
+const deny = new Set<string>();
+const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+const planRes = (p: (typeof services.plans)[number]) => ({
+  id: p.id, type: "Plan", attributes: { title: p.title, planning_center_url: `https://services.planningcenteronline.com/plans/${p.id}` },
+  relationships: { plan_times: { data: p.times.map((t) => ({ id: t.id, type: "PlanTime" })) } },
+});
+const timeRes = (p: (typeof services.plans)[number]) => p.times.map((t) => ({ id: t.id, type: "PlanTime", attributes: { time_type: t.type, starts_at: t.starts, ends_at: t.ends } }));
 const fake: Fetch = async (url, init) => {
   state.calls.push({ url, auth: init.headers.Authorization });
   const ok = init.headers.Authorization === `Basic ${Buffer.from(`app1:${state.secret}`).toString("base64")}`;
   if (!ok) return { ok: false, status: 401, json: async () => ({}) };
+  if ((url.includes("/services/") && deny.has("services")) || (url.includes("/calendar/") && deny.has("calendar"))) return { ok: false, status: 403, json: async () => ({}) };
+  if (url.includes("/services/v2/service_types")) {
+    const plan = /plans\/(\d+)/.exec(url);
+    if (plan) { const p = services.plans.find((x) => x.id === plan[1])!; return json({ data: planRes(p), included: timeRes(p) }); }
+    if (url.includes("/plans")) return json({ data: services.plans.map(planRes), included: services.plans.flatMap(timeRes), links: {} });
+    const one = { id: "55", type: "ServiceType", attributes: { name: "Sunday Services" } };
+    return json({ data: /service_types\/55/.test(url) ? one : [one] });
+  }
   const one = /event_instances\/(\d+)/.exec(url);
   if (one) {
     const i = state.instances.find((x) => x.id === one[1])!;
@@ -55,8 +80,8 @@ describe("Planning Center import", () => {
 
   it("previews upcoming events across pages, hides rejected ones, and imports only those picked", async () => {
     const days = Math.ceil((Date.parse("2028-01-31T00:00:00Z") - Date.now()) / 86_400_000); // covers the fake dates
-    const rows = await previewImport(org.admin, days, fake);
-    expect(rows.map((r) => r.name)).toEqual(["Christmas Carols", "Youth Night"]);
+    const { rows } = await previewImport(org.admin, days, fake);
+    expect(rows.filter((r) => r.source === "calendar").map((r) => r.name)).toEqual(["Christmas Carols", "Youth Night"]);
     expect(rows.every((r) => r.local === null)).toBe(true);
 
     const r = await importEvents(org.admin, { ids: ["101"], days, siteId: null, prepMinutes: 120, returnMinutes: 60 }, fake);
@@ -78,7 +103,7 @@ describe("Planning Center import", () => {
     const days = 800;
     state.instances[0].starts = "2027-12-20T17:00:00Z";
     state.instances[0].location = "Ladycroft";
-    const rows = await previewImport(org.admin, days, fake);
+    const { rows } = await previewImport(org.admin, days, fake);
     const carol = rows.find((r) => r.id === "101")!;
     expect(carol.local).not.toBeNull();
     expect(carol.changes).toEqual(["start time changed", 'location is now "Ladycroft"']);
@@ -90,13 +115,46 @@ describe("Planning Center import", () => {
     expect(new Date(after.start_at).toISOString()).toBe("2027-12-20T17:00:00.000Z");
     expect(new Date(after.prep_start).toISOString()).toBe("2027-12-20T15:00:00.000Z");
     expect(after.venue).toBe("Ladycroft");
-    expect((await previewImport(org.admin, days, fake)).find((r) => r.id === "101")!.changes).toEqual([]);
+    expect((await previewImport(org.admin, days, fake)).rows.find((r) => r.id === "101")!.changes).toEqual([]);
+  });
+
+  it("lists Services plans from their earliest time (rehearsal included) to their last, and imports and updates them", async () => {
+    const days = 800;
+    const { rows } = await previewImport(org.admin, days, fake);
+    const svc = rows.filter((r) => r.source === "services");
+    expect(svc.map((r) => r.name)).toEqual(["Sunday Services: Carols by Candlelight", "Sunday Services: Christmas Day"]); // plan with no times left out
+    const candle = svc[0];
+    expect(candle).toMatchObject({ id: "services:55:7002", startsAt: "2027-12-24T15:00:00Z", endsAt: "2027-12-24T19:30:00Z" });
+
+    await importEvents(org.admin, { ids: [candle.id], days, siteId: null, prepMinutes: 30, returnMinutes: 30 }, fake);
+    const [e] = await sql`SELECT id, prep_start, start_at, end_at, notes FROM events WHERE organisation_id = ${org.orgId} AND external_id = 'services:55:7002'`;
+    expect(new Date(e.start_at).toISOString()).toBe("2027-12-24T15:00:00.000Z");
+    expect(new Date(e.prep_start).toISOString()).toBe("2027-12-24T14:30:00.000Z");
+    expect(e.notes).toMatch(/Services/);
+
+    services.plans[1].times[0].starts = "2027-12-24T14:00:00Z"; // rehearsal moved earlier
+    const changed = (await previewImport(org.admin, days, fake)).rows.find((r) => r.id === candle.id)!;
+    expect(changed.changes).toEqual(["start time changed"]);
+    await updateFromPlanningCenter(org.admin, e.id, fake);
+    const [after] = await sql`SELECT prep_start, start_at FROM events WHERE id = ${e.id}`;
+    expect(new Date(after.start_at).toISOString()).toBe("2027-12-24T14:00:00.000Z");
+    expect(new Date(after.prep_start).toISOString()).toBe("2027-12-24T13:30:00.000Z");
+  });
+
+  it("works with a token that can only see one of Calendar or Services, and says so", async () => {
+    deny.add("calendar");
+    const r = await previewImport(org.admin, 800, fake);
+    expect(r.rows.every((x) => x.source === "services")).toBe(true);
+    expect(r.notes[0]).toMatch(/can't see Planning Center Calendar/);
+    deny.add("services");
+    await expect(previewImport(org.admin, 800, fake)).rejects.toThrow(/Calendar or Services/);
+    deny.clear();
   });
 
   it("disconnecting keeps imported events", async () => {
     await disconnect(org.admin);
     expect((await getConnection(org.admin)).connected).toBe(false);
-    expect((await sql`SELECT count(*)::int AS n FROM events WHERE organisation_id = ${org.orgId}`)[0].n).toBe(1);
+    expect((await sql`SELECT count(*)::int AS n FROM events WHERE organisation_id = ${org.orgId}`)[0].n).toBe(2);
     await expect(previewImport(org.admin, 30, fake)).rejects.toThrow(/isn't connected/);
   });
 });
