@@ -16,6 +16,7 @@ import { round3 } from "./availability-core";
 import {
   alreadyApplied, inTransaction, lockAsset, moveAsset, moveBulk, type Actor, type StockState, type Tx,
 } from "./inventory";
+import { createIssueTx, resolveFoundForAllocationTx } from "./issues";
 import { audit } from "./reservations";
 
 type Condition = "good" | "damaged" | "faulty" | "incomplete";
@@ -242,8 +243,14 @@ export async function receiveReturn(
     await tx`UPDATE allocations SET qty_returned = qty_returned + ${qty},
              qty_damaged = qty_damaged + ${condition === "good" ? 0 : qty},
              qty_put_away = qty_put_away + ${straightHome ? qty : 0}, version = version + 1, updated_at = now() WHERE id = ${a.id}`;
-    if (condition !== "good")
+    if (condition !== "good") {
       await audit(tx, actor, "event", a.event_id, "return.damaged", `${qty} × ${a.product_name} returned ${condition}: ${reason}`);
+      // Every quarantine has an issue to track the repair; its stock sits where it was received.
+      await createIssueTx(tx, actor, {
+        productId: a.product_id, assetId: a.asset_id, homeLocationId: a.pool_location_id, quantity: qty, kind: condition,
+        description: reason ?? condition, heldState: "quarantined", stockLocationId: loc, eventId: a.event_id, allocationId: a.id,
+      });
+    }
     await eventProgress(tx, a.event_id);
     return { duplicate: false, quantity: qty, putAway: straightHome };
   }, sql);
@@ -305,6 +312,10 @@ export async function markMissing(actor: Actor, input: Common & { quantity?: num
     }
     await tx`UPDATE allocations SET qty_missing = qty_missing + ${qty}, version = version + 1, updated_at = now() WHERE id = ${a.id}`;
     await audit(tx, actor, "event", a.event_id, "missing", `${qty} × ${a.product_name} marked missing: ${input.note}`);
+    await createIssueTx(tx, actor, {
+      productId: a.product_id, assetId: a.asset_id, homeLocationId: a.pool_location_id, quantity: qty, kind: "missing",
+      description: input.note, heldState: "missing", eventId: a.event_id, allocationId: a.id,
+    });
     await eventProgress(tx, a.event_id);
     return { duplicate: false, quantity: qty };
   }, sql);
@@ -325,6 +336,7 @@ export async function found(actor: Actor, input: Common & { quantity?: number; t
       await moveEventBulk(tx, actor, a, qty, "missing", { state: "awaiting_putaway", locationId: loc, eventId: a.event_id }, { type: "found", idempotencyKey: input.idempotencyKey });
     }
     await tx`UPDATE allocations SET qty_missing = qty_missing - ${qty}, qty_returned = qty_returned + ${qty}, version = version + 1, updated_at = now() WHERE id = ${a.id}`;
+    await resolveFoundForAllocationTx(tx, actor, a.id);
     return { duplicate: false, quantity: qty };
   }, sql);
 }

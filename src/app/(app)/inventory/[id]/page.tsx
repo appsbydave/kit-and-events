@@ -11,6 +11,8 @@ import { sql } from "@/server/db";
 import { listCategories } from "@/server/services/catalogue";
 import { listLocations } from "@/server/services/locations";
 import { poolAvailability } from "@/server/services/reservations";
+import { IssueList, ISSUE_LIST_SQL_COLUMNS, ISSUE_LIST_SQL_FROM, type IssueListRow } from "../../issues/IssueList";
+import { ReportForm } from "../../issues/ReportForm";
 import { correctionAction, intakeAction, relocateAction, removeAccessoryAction, setAccessoryAction, updateProductAction } from "../actions";
 
 const ACCESSORY_LABEL: Record<string, string> = { auto: "Always add", suggest: "Suggest", optional: "Optional extra" };
@@ -32,7 +34,7 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
   if (!p) notFound();
   const financial = can(user, "catalogue.view_financial");
   const now = new Date();
-  const [pools, assets, balances, bookings, history, locations, cats, kits, accessories, allProducts] = await Promise.all([
+  const [pools, assets, balances, bookings, history, locations, cats, kits, accessories, allProducts, issues] = await Promise.all([
     poolAvailability(sql, user, id, { start: now, end: new Date(now.getTime() + 60_000) }),
     p.tracking_type === "serialised"
       ? sql`SELECT a.*, location_breadcrumb(a.home_location_id) AS home_crumb, location_breadcrumb(a.current_location_id) AS current_crumb, e.name AS event_name
@@ -57,7 +59,12 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
     can(user, "catalogue.manage")
       ? sql`SELECT id, name, code FROM products WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY lower(name)`
       : Promise.resolve([]),
+    sql<IssueListRow[]>`SELECT ${sql.unsafe(ISSUE_LIST_SQL_COLUMNS)} FROM ${sql.unsafe(ISSUE_LIST_SQL_FROM)} WHERE i.product_id = ${id}
+      ORDER BY (i.status IN ('resolved','written_off')), i.reported_at DESC LIMIT 50`,
   ]);
+  const issueChoices = p.tracking_type === "serialised"
+    ? assets.filter((a) => !["quarantined", "missing"].includes(a.state)).map((a) => ({ value: `asset:${a.id}`, label: `${a.asset_code} (${STATE_LABEL[a.state].label}${a.current_crumb ? `, ${a.current_crumb}` : ""})` }))
+    : balances.filter((b) => b.state === "stored").map((b) => ({ value: `pool:${b.home_location_id}|${b.current_location_id}`, label: `${fmtQty(b.quantity, p.unit)} at ${b.current_crumb} (home: ${b.home_crumb})` }));
   const totalCap = pools.reduce((a, x) => a + x.capacity, 0);
   const totalReady = pools.reduce((a, x) => a + x.readyNow, 0);
   const owned = p.tracking_type === "serialised" ? assets.length : balances.reduce((a, b) => a + Number(b.quantity), 0);
@@ -246,6 +253,17 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
             )}
           </div>
         )}
+
+        <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
+          <Panel title={`Issues & maintenance (${issues.filter((i) => !["resolved", "written_off"].includes(i.status)).length} open)`}>
+            <IssueList rows={issues} showProduct={false} empty="No problems reported." />
+          </Panel>
+          {can(user, "issues.report") && (
+            <Panel title="Report a problem" className="no-print">
+              <ReportForm productId={id} choices={issueChoices} isBulk={p.tracking_type !== "serialised"} allowsDecimal={p.allows_decimal} unit={p.unit} />
+            </Panel>
+          )}
+        </div>
 
         <Panel title="Equipment history">
           {history.length ? (
