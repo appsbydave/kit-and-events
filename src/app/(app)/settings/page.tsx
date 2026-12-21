@@ -6,16 +6,18 @@ import { fmtDateTime } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
 import { getOrganisation } from "@/server/services/organisation";
+import { getConnection } from "@/server/services/planning-center";
 import { sql } from "@/server/db";
 import { ROLE_LABELS, type Role } from "@/server/permissions";
-import { createUserAction, updateOrganisationAction } from "./actions";
+import { connectPlanningCenterAction, createUserAction, disconnectPlanningCenterAction, updateOrganisationAction } from "./actions";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await pageUser("users.manage");
-  const [org, users, sites] = await Promise.all([
+  const [org, pco, users, sites] = await Promise.all([
     getOrganisation(user),
+    getConnection(user),
     sql<{ id: string; email: string; display_name: string; is_active: boolean; last_login_at: Date | null; must_change_password: boolean; roles: { role: Role; site: string | null }[] }[]>`
       SELECT u.id, u.email, u.display_name, u.is_active, u.last_login_at, u.must_change_password,
         coalesce(json_agg(json_build_object('role', r.role, 'site', s.name)) FILTER (WHERE r.id IS NOT NULL), '[]') AS roles
@@ -44,6 +46,28 @@ export default async function SettingsPage() {
               </div>
             )}
           </ActionForm>
+        </Panel>
+      )}
+      {can(user, "settings.manage") && (
+        <Panel title="Planning Center" className="mb-5">
+          {pco.connected ? (
+            <div className="grid gap-2 text-sm">
+              <p>Connected{pco.by && <> by {pco.by}</>}{pco.connectedAt && <> on {fmtDateTime(pco.connectedAt)}</>} (Application ID <span className="font-mono">{pco.appId}</span>).
+                Event managers can now <Link href="/events/planning-center" className="underline">import events from Planning Center</Link>.</p>
+              <ActionForm action={disconnectPlanningCenterAction} submitLabel="Disconnect" submitClass="btn btn-secondary">
+                <p className="text-xs text-muted">Disconnecting keeps events already imported.</p>
+              </ActionForm>
+            </div>
+          ) : (
+            <ActionForm action={connectPlanningCenterAction} submitLabel="Connect Planning Center" pendingLabel="Checking…" className="grid gap-3 md:grid-cols-2">
+              <p className="text-sm md:col-span-2">
+                Create a Personal Access Token at <a href="https://api.planningcenteronline.com/oauth/applications" className="underline" target="_blank" rel="noreferrer">api.planningcenteronline.com/oauth/applications</a> while
+                signed in to Planning Center as someone who can see Calendar, then paste its Application ID and secret here. The secret is stored encrypted and never shown again.
+              </p>
+              <Field label="Application ID" name="pcoAppId"><input id="pcoAppId" name="pcoAppId" className="input font-mono" required autoComplete="off" /></Field>
+              <Field label="Secret" name="pcoSecret"><input id="pcoSecret" name="pcoSecret" type="password" className="input font-mono" required autoComplete="off" /></Field>
+            </ActionForm>
+          )}
         </Panel>
       )}
       <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">

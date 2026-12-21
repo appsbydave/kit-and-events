@@ -8,6 +8,8 @@
 | `DATABASE_POOL_SIZE` | no | default 10. Use a pooled URL (e.g. Supabase pooler, session mode) on serverless hosts |
 | `SESSION_TTL_HOURS` | no | default 336 (14 days) |
 | `COOKIE_SECURE` | prod | `true` behind HTTPS |
+| `SETTINGS_ENCRYPTION_KEY` | for Planning Center | Any long random string (e.g. `openssl rand -base64 32`). Encrypts stored connection secrets. Don't change it once set, or Planning Center must be reconnected |
+| `APP_URL` | no | Public address printed into QR labels |
 | `TEST_DATABASE_URL` | tests only | **wiped** by `npm test`; never point at real data |
 
 Never commit `.env`. Secrets live in the host's environment settings.

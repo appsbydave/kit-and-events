@@ -41,18 +41,23 @@ async function nextReference(q: Q) {
   return `EV-${r.n.padStart(5, "0")}`;
 }
 
-export async function createEvent(actor: Actor, raw: unknown, sql = rootSql) {
+export type ExternalLink = { source: "planning_center"; id: string; url: string | null; snapshot: Record<string, unknown> };
+
+export async function createEvent(actor: Actor, raw: unknown, sql = rootSql, external: ExternalLink | null = null) {
   const v = eventInputSchema.parse(raw);
   return inTransaction(async (tx) => {
     const ref = await nextReference(tx);
     const [e] = await tx<{ id: string }[]>`
       INSERT INTO events (organisation_id, reference, name, event_type, description, site_id, venue, department,
         organiser_id, leader_name, prep_start, dispatch_at, start_at, end_at, return_due, turnaround_minutes,
-        notes, access_instructions, is_demo, created_by)
+        notes, access_instructions, is_demo, created_by,
+        external_source, external_id, external_url, external_snapshot, external_synced_at)
       VALUES (${actor.organisationId}, ${ref}, ${v.name}, ${v.eventType ?? null}, ${v.description ?? null}, ${v.siteId ?? null},
         ${v.venue ?? null}, ${v.department ?? null}, ${actor.id}, ${v.leaderName ?? null}, ${v.prepStart},
         ${v.dispatchAt ?? null}, ${v.startAt}, ${v.endAt}, ${v.returnDue}, ${v.turnaroundMinutes},
-        ${v.notes ?? null}, ${v.accessInstructions ?? null}, ${v.isDemo ?? false}, ${actor.id})
+        ${v.notes ?? null}, ${v.accessInstructions ?? null}, ${v.isDemo ?? false}, ${actor.id},
+        ${external?.source ?? null}, ${external?.id ?? null}, ${external?.url ?? null},
+        ${external ? tx.json(external.snapshot as never) : null}, ${external ? new Date() : null})
       RETURNING id`;
     await audit(tx, actor, "event", e.id, "create", `Created event ${ref} ${v.name}`);
     return e.id;

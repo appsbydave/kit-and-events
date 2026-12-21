@@ -5,6 +5,7 @@ import { runAction, str, type ActionResult } from "@/server/action";
 import { getCurrentUser, currentSessionId, requirePermission } from "@/server/auth/session";
 import { DomainError } from "@/server/errors";
 import { logoToDataUrl, updateOrganisation } from "@/server/services/organisation";
+import { connect as connectPco, disconnect as disconnectPco } from "@/server/services/planning-center";
 import { ROLES, changeOwnPassword, createUser, resetPassword, setUserActive, updateUser } from "@/server/services/users";
 
 /** Form sends role_<n> and site_<n> pairs; empty role rows are ignored. */
@@ -83,5 +84,23 @@ export async function updateOrganisationAction(_p: ActionResult | null, fd: Form
     await updateOrganisation(u, { name: str(fd, "name"), appName: str(fd, "appName"), defaultTurnaroundMinutes: str(fd, "defaultTurnaroundMinutes") }, logo);
     revalidatePath("/", "layout");
     return { message: "Settings saved" };
+  });
+}
+
+export async function connectPlanningCenterAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("settings.manage");
+    await connectPco(u, { appId: str(fd, "pcoAppId") ?? "", secret: str(fd, "pcoSecret") ?? "" });
+    revalidatePath("/settings");
+    return { message: "Planning Center connected" };
+  });
+}
+
+export async function disconnectPlanningCenterAction() {
+  return runAction(async () => {
+    const u = await requirePermission("settings.manage");
+    await disconnectPco(u);
+    revalidatePath("/settings");
+    return { message: "Planning Center disconnected. Imported events are kept." };
   });
 }
