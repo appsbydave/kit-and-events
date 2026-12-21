@@ -12,6 +12,7 @@ import {
   addRequirementAction, autoAllocateAction, cancelEventAction, confirmEventAction, duplicateEventAction,
   releaseAllocationAction, removeRequirementAction, reservePoolAction, updateEventAction,
 } from "../actions";
+import { IssueList, ISSUE_LIST_SQL_COLUMNS, ISSUE_LIST_SQL_FROM, type IssueListRow } from "../../issues/IssueList";
 import { PickTab, ReturnsTab } from "./ops";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw SQL row; fields documented in db/migrations/0002
@@ -68,7 +69,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
       {tab === "pick" && <PickTab e={{ id: e.id, status: e.status }} user={user} status={status} />}
       {tab === "returns" && <ReturnsTab e={{ id: e.id, status: e.status, close_exception: e.close_exception }} user={user} />}
       {tab === "issues" && (
-        <Panel><p className="text-sm">The issues log (repairs, faults, follow-ups) is Phase 4. Damaged and missing items are already recorded on the Returns tab and in History.</p></Panel>
+        <EventIssues eventId={id} />
       )}
       {tab === "history" && <History eventId={id} />}
     </>
@@ -313,6 +314,16 @@ async function History({ eventId }: { eventId: string }) {
         <div className="overflow-x-auto -m-4"><table className="tbl"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
           <tbody>{rows.map((r, i) => <tr key={i}><td className="whitespace-nowrap">{fmtDateTime(r.occurred_at)}</td><td>{r.display_name ?? "System"}</td><td>{r.summary}</td></tr>)}</tbody></table></div>
       ) : <Empty>No history yet.</Empty>}
+    </Panel>
+  );
+}
+
+async function EventIssues({ eventId }: { eventId: string }) {
+  const rows = await sql<IssueListRow[]>`SELECT ${sql.unsafe(ISSUE_LIST_SQL_COLUMNS)} FROM ${sql.unsafe(ISSUE_LIST_SQL_FROM)}
+    WHERE i.event_id = ${eventId} ORDER BY (i.status IN ('resolved','written_off')), i.reported_at DESC`;
+  return (
+    <Panel title={`Issues (${rows.filter((r) => !["resolved", "written_off"].includes(r.status)).length} open)`}>
+      <IssueList rows={rows} empty="No problems reported for this event. Use “Problem?” on the pick list, or return items as damaged." />
     </Panel>
   );
 }

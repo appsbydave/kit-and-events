@@ -99,7 +99,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Print templates: header (org, event, dates, venue, organiser, printed time and by whom), repeated table headers, tick boxes, sign-off line, `@page A4`. Logo and revision number wait for branding settings (Phase 4)
 - [x] Digital picking: per-asset Pick, quantity entry defaulting to the full remaining quantity, partial picks, cannot exceed the reservation (DB CHECK + service), bulk "Pick everything left"
 - [x] Pick → `pick` movement + allocation.qty_picked; "Put back" (un-pick); optional staging location (prep area, container, vehicle)
-- [ ] Report issue from pick list (missing/damaged) + reallocation → Phase 4 with the Issues module
+- [x] Report issue from pick list ("Problem?" on each line): item goes out of service, reservation shrinks so the event shows the shortage to re-reserve (Phase 4)
 - [x] Dispatch: per line and "Dispatch everything picked"; partial dispatch; cannot exceed picked; stock and assets go into event custody
 - [x] Returns tab: still out, awaiting put-away, missing, picked-not-sent, damaged; "All back, good, on their shelves" bulk action
 - [x] Inspection on receipt: good → awaiting put-away (or straight to shelf); damaged/faulty/incomplete → quarantined with a required note
@@ -118,7 +118,8 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [ ] CSV export (inventory, locations, assets, requirements, reservations, balances, movements, outstanding, issues, stocktakes)
 - [ ] QR/barcode: label printing, camera scanning, USB/Bluetooth scanner input, location-then-item put-away
 - [ ] Inter-site transfers (planned → dispatched → in transit → received → put away)
-- [ ] Issues & maintenance module (severity, assignee, repair location, return to service)
+- [x] Issues & maintenance module (PR #5): `issues` table (migration 0006), report from inventory / pick list / returns (damaged returns and missing items raise issues automatically), severity, assignee, expected completion, status, move for repair, close as repaired / no fault / found / written off (write-off needs `stock.adjust`), history on issue, product and event. Tests: `tests/issues.test.ts`, browser `tests/e2e/issues.mjs`
+- [ ] Issue photographs (needs file storage; deferred)
 - [ ] Stocktakes (by location/category; discrepancies; authorised reconciliation)
 - [ ] Reports (availability, by location, shortages, conflicts, overdue, missing, damaged, awaiting put-away, utilisation, movement history, maintenance, low stock, stocktake)
 - [ ] Settings: branding (app name, logo), users and roles UI, default turnaround
@@ -162,7 +163,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 
 ## Known limitations / honest notes
 
-- No UI yet for issues & maintenance or reports. Those nav items show a "not built yet" page rather than fake buttons.
+- No UI yet for reports. That nav item shows a "not built yet" page rather than fake buttons.
 - `autoAllocate` reserves line by line in separate transactions; a mid-way failure leaves
   earlier lines reserved (correct, never over-booked, but not all-or-nothing).
 - Login throttle is in-memory per server process.

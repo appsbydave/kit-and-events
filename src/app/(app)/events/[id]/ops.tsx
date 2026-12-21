@@ -13,6 +13,7 @@ import type { requirementStatus } from "@/server/services/reservations";
 import {
   bulkAction, closeEventAction, consumeAction, dispatchAction, foundAction, missingAction, pickAction, putAwayAction, returnAction, unpickAction,
 } from "../ops-actions";
+import { pickProblemAction } from "../../issues/actions";
 
 const small = "btn btn-secondary !min-h-8 !py-1 !text-xs";
 const q = (v: unknown) => Number(v);
@@ -84,6 +85,7 @@ export async function PickTab({ e, user, status }: { e: { id: string; status: st
   const canPick = can(user, "ops.pick") && !["closed", "cancelled"].includes(e.status);
   const canDispatch = can(user, "ops.dispatch") && !["closed", "cancelled"].includes(e.status);
   const canUnpick = can(user, "ops.pick") && e.status !== "closed";
+  const canReport = can(user, "issues.report") && !["closed", "cancelled"].includes(e.status);
   const staging = locations.filter((l) => ["prep_area", "container", "vehicle", "area"].includes(l.type));
   const toPick = lines.filter((l) => l.status !== "released" && l.qty_picked < l.quantity);
   const toSend = lines.filter((l) => l.qty_picked > l.qty_dispatched);
@@ -124,6 +126,26 @@ export async function PickTab({ e, user, status }: { e: { id: string; status: st
           <ActionForm action={unpickAction} submitLabel="Put back" pendingLabel="…" inline submitClass={small}>
             <Hidden eventId={e.id} line={l} /><QtyInput line={l} max={pickedNotSent} label={`Quantity of ${l.name} to put back`} />
           </ActionForm>
+        )}
+        {canReport && remaining > 0 && l.status !== "released" && (
+          <details className="text-xs">
+            <summary className="cursor-pointer underline">Problem?</summary>
+            <ActionForm action={pickProblemAction} submitLabel="Report and take out of service" pendingLabel="…" className="grid gap-1.5 mt-1.5" submitClass={small}>
+              <Hidden eventId={e.id} line={l} />
+              <select name="kind" aria-label="What's wrong" className="input !w-auto !min-h-8 !py-1 text-xs">
+                <option value="missing">Can&apos;t find it</option><option value="damaged">Damaged</option><option value="faulty">Faulty</option>
+                <option value="incomplete">Incomplete</option><option value="unsafe">Unsafe</option>
+              </select>
+              <QtyInput line={l} max={remaining} label={`How many ${l.name} have the problem`} />
+              {!l.asset_id && l.sources.length > 1 && (
+                <select name="fromLocationId" aria-label="Where" className="input !w-auto max-w-48 !min-h-8 !py-1 text-xs">
+                  {l.sources.map((s) => <option key={s.location_id} value={s.location_id}>{s.crumb}</option>)}
+                </select>
+              )}
+              {!l.asset_id && l.sources.length === 1 && <input type="hidden" name="fromLocationId" value={l.sources[0].location_id} />}
+              <input name="description" required placeholder="What's wrong" aria-label="Describe the problem" className="input !min-h-8 !py-1 text-xs" />
+            </ActionForm>
+          </details>
         )}
       </div>
     );
