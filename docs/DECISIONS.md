@@ -15,3 +15,5 @@
 | D-011 | Demo data lives in its own organisation flagged `is_demo` with an in-app banner | Never mixes invented data with real inventory |
 | D-012 | UK defaults: `en-GB`, `Europe/London`, 24-hour, DD/MM/YYYY; datetime inputs are interpreted as London wall-clock time (BST-aware) | Spec section 1 |
 | D-013 | Single organisation per deployment in practice; schema is multi-organisation (`organisation_id` everywhere, checked in every query) | Cheap to keep; protects against cross-organisation access |
+| D-014 | Put-away to a location other than home counts toward the event's `qty_put_away`, while the stock stays flagged "stored away from home" | The event can be reconciled and closed truthfully; the relocation is tracked on the Operations workspace instead of holding the event open |
+| D-015 | Inspection is recorded at the moment of return (condition chosen on receipt) rather than as a separate later step | Small volunteer team; one step fewer. Quarantine still needs a note, and nothing is ever auto put away |
