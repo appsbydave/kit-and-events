@@ -6,6 +6,26 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 interface Detector { detect(src: CanvasImageSource): Promise<{ rawValue: string }[]> }
 declare global { interface Window { BarcodeDetector?: new (o?: { formats: string[] }) => Detector } }
 
+/** Say why the camera didn't open, so people know what to change. */
+function cameraError(e: unknown) {
+  const name = e instanceof DOMException || e instanceof Error ? e.name : "";
+  console.warn("[scan] camera failed:", name, e instanceof Error ? e.message : String(e));
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return "This browser won't share the camera with this page. Type the code instead, or open the label with your phone's camera app.";
+  switch (name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Camera access is blocked for this site. Tap the icon to the left of the web address, choose Permissions (or Site settings), set Camera to Allow, then try again. If that's already allowed, check the browser itself is allowed to use the camera in your phone's settings.";
+    case "NotReadableError":
+    case "AbortError":
+      return "The camera is being used by another app. Close it and try again.";
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return "No camera was found on this device. Type the code instead.";
+    default:
+      return `Couldn't open the camera${name ? ` (${name})` : ""}. Type the code instead, or open the label with your phone's camera app.`;
+  }
+}
+
 /** Uses the phone/tablet camera where the browser supports barcode detection; otherwise type or use a scanner. */
 export function CameraScan({ at }: { at: string | null }) {
   const router = useRouter();
@@ -21,7 +41,8 @@ export function CameraScan({ at }: { at: string | null }) {
     const detector = new window.BarcodeDetector({ formats: ["qr_code", "code_128", "code_39", "ean_13"] });
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+          .catch((e) => { if (e?.name === "OverconstrainedError") return navigator.mediaDevices.getUserMedia({ video: true }); throw e; });
         if (!video.current) return;
         video.current.srcObject = stream;
         await video.current.play();
@@ -36,8 +57,8 @@ export function CameraScan({ at }: { at: string | null }) {
           }
           await new Promise((r) => setTimeout(r, 250));
         }
-      } catch {
-        setMsg("Couldn't open the camera. Allow camera access, or type the code instead.");
+      } catch (e) {
+        setMsg(cameraError(e));
         setOn(false);
       }
     })();
