@@ -17,6 +17,7 @@ export const EXPORTS = {
   outstanding: "Outstanding equipment (out at events)",
   issues: "Missing and damaged equipment / maintenance records",
   movements: "Equipment movement history",
+  stocktakes: "Stocktake results (every counted line)",
 } as const;
 export type ExportKind = keyof typeof EXPORTS;
 
@@ -116,6 +117,17 @@ export async function exportRows(actor: Actor, kind: ExportKind, sql = rootSql):
         WHERE m.organisation_id = ${org} ORDER BY m.occurred_at DESC, m.created_at DESC LIMIT 100000`;
       out = { headers: ["when", "movement", "code", "name", "asset_tag", "quantity", "from_status", "from_location", "to_status", "to_location", "event_ref", "issue_ref", "reason", "by"],
         rows: r.map((x) => [d(x.occurred_at), x.movement_type, x.code, x.name, x.asset_code, x.quantity, x.from_state, x.from_loc, x.to_state, x.to_loc, x.event_ref, x.issue_ref, x.reason, x.display_name]) };
+      break;
+    }
+    case "stocktakes": {
+      const r = await sql`
+        SELECT s.reference, s.status, location_breadcrumb(s.location_id) AS area, s.started_at, p.code, p.name, x.asset_code,
+          location_breadcrumb(l.location_id) AS place, location_breadcrumb(l.home_location_id) AS home, l.expected, l.counted,
+          l.counted - l.expected AS difference, l.note, l.outcome, l.outcome_note, s.reconciled_at
+        FROM stocktake_lines l JOIN stocktakes s ON s.id = l.stocktake_id JOIN products p ON p.id = l.product_id LEFT JOIN assets x ON x.id = l.asset_id
+        WHERE s.organisation_id = ${org} ORDER BY s.started_at DESC, place, p.name, x.asset_code NULLS FIRST`;
+      out = { headers: ["stocktake", "status", "area", "started", "code", "name", "asset_tag", "location", "home", "expected", "counted", "difference", "count_note", "outcome", "decision_note", "reconciled"],
+        rows: r.map((x) => [x.reference, x.status, x.area, d(x.started_at), x.code, x.name, x.asset_code, x.place, x.home, x.expected, x.counted, x.difference, x.note, x.outcome, x.outcome_note, d(x.reconciled_at)]) };
       break;
     }
   }
