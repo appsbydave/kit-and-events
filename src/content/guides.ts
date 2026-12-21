@@ -109,7 +109,7 @@ export const GUIDES: Guide[] = [
 
 ## Planning Center
 
-1. **Settings → Planning Center**: create a Personal Access Token in Planning Center (the link is on that page) and paste its Application ID and secret.
+1. **Settings → Planning Center**: follow the link to Planning Center's Personal Access Tokens page, press **Create token**, and paste its **Client ID** and **Secret**. Don't use an OAuth application.
 2. Event managers can then use **Events → Import from Planning Center** to bring in upcoming Calendar events and Services plans as drafts. The token's owner needs access to Calendar, Services, or both.
 
 ## Keeping stock accurate
