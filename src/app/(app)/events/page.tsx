@@ -38,7 +38,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/events">)
   return (
     <>
       <PageHeader title="Events" subtitle="Agenda view. Equipment preparation and return times are shown for each event."
-        actions={can(user, "events.manage") ? <LinkButton href="/events/new" variant="primary">Create event</LinkButton> : null} />
+        actions={can(user, "events.manage") ? <><LinkButton href="/events/planning-center">Import from Planning Center</LinkButton><LinkButton href="/events/new" variant="primary">Create event</LinkButton></> : null} />
       <form className="no-print grid gap-2 sm:grid-cols-3 lg:grid-cols-6 mb-4 items-end" role="search">
         <div className="field lg:col-span-2"><label htmlFor="eq">Search</label><input id="eq" name="q" defaultValue={q ?? ""} className="input" placeholder="Name, reference, venue" /></div>
         <div className="field"><label htmlFor="es">Status</label>

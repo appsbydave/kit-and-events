@@ -88,6 +88,12 @@ async function Overview({ e, manage, sites }: { e: EventRow; manage: boolean; si
           ].map(([k, v]) => (
             <div key={k as string} className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">{k}</dt><dd>{v || "—"}</dd></div>
           ))}
+          {e.external_source === "planning_center" && (
+            <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Planning Center</dt>
+              <dd>Imported{e.external_synced_at && <> {fmtDateTime(e.external_synced_at)}</>}.{" "}
+                {e.external_url?.startsWith("https://") && <a href={e.external_url} className="underline" target="_blank" rel="noreferrer">Open in Planning Center</a>}{" "}
+                <Link href="/events/planning-center" className="underline">Check for changes</Link></dd></div>
+          )}
         </dl>
       </Panel>
       {manage && (
