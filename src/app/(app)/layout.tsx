@@ -12,6 +12,7 @@ const NAV: NavItem[] = [
   { href: "/kits", label: "Kits & Templates", icon: "◫" },
   { href: "/operations", label: "Operations", icon: "⇄" },
   { href: "/scan", label: "Scan", icon: "▣" },
+  { href: "/transfers", label: "Transfers", icon: "⇆" },
   { href: "/locations", label: "Locations", icon: "⌖" },
   { href: "/issues", label: "Issues & Maintenance", icon: "⚠" },
   { href: "/reports", label: "Reports", icon: "≡", soon: true },
