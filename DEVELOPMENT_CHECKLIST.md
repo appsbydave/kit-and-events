@@ -114,8 +114,8 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 
 ## Phase 4: extended operations
 
-- [ ] CSV import (templates, preview, mapping, validation, duplicates, explicit create/update, summary)
-- [ ] CSV export (inventory, locations, assets, requirements, reservations, balances, movements, outstanding, issues, stocktakes)
+- [x] CSV import (PR #6, `/data`): templates, preview with nothing saved, column auto-mapping plus manual mapping, validation, duplicate detection in file and against the database, explicit create-only vs create-or-update for equipment, import valid rows only on request, summary and audit entry. Locations, equipment, assets, quantity stock (opening balances as `intake` movements). Tests: `tests/imports.test.ts`, browser `tests/e2e/data.mjs`
+- [x] CSV export (`/api/export/[kind]`, `data.export` checked on the server, audited): inventory, balances, assets, locations, requirements, reservations, outstanding, issues/maintenance, movements. Stocktake results come with stocktakes
 - [ ] QR/barcode: label printing, camera scanning, USB/Bluetooth scanner input, location-then-item put-away
 - [ ] Inter-site transfers (planned → dispatched → in transit → received → put away)
 - [x] Issues & maintenance module (PR #5): `issues` table (migration 0006), report from inventory / pick list / returns (damaged returns and missing items raise issues automatically), severity, assignee, expected completion, status, move for repair, close as repaired / no fault / found / written off (write-off needs `stock.adjust`), history on issue, product and event. Tests: `tests/issues.test.ts`, browser `tests/e2e/issues.mjs`
@@ -158,7 +158,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 | 21 Duplication | ✅ | "Test 20/21" |
 | 22 Transfers | ⏳ Phase 4 | |
 | 23 Permissions | 🟡 matrix + page gates; add action-level tests | `tests/permissions.test.ts` |
-| 24 CSV import | ⏳ Phase 4 | |
+| 24 CSV import | ✅ | `tests/imports.test.ts` + `tests/e2e/data.mjs` |
 | 25 Responsive | 🟡 manual screenshots desktop + 390px | |
 
 ## Known limitations / honest notes
