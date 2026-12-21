@@ -155,7 +155,7 @@ export async function addRequirement(
   if (!(input.quantity > 0)) throw new DomainError("Quantity must be greater than zero.");
   return inTransaction(async (tx) => {
     await assertEditable(tx, actor, input.eventId);
-    const [p] = await tx`SELECT allows_decimal FROM products WHERE id = ${input.productId} AND organisation_id = ${actor.organisationId}`;
+    const [p] = await tx`SELECT allows_decimal, name FROM products WHERE id = ${input.productId} AND organisation_id = ${actor.organisationId}`;
     if (!p) throw new DomainError("Product not found.", "not_found");
     if (!p.allows_decimal && !Number.isInteger(input.quantity)) throw new DomainError("Quantity must be a whole number.");
     const [r] = await tx<{ id: string }[]>`
@@ -169,7 +169,7 @@ export async function addRequirement(
       await tx`INSERT INTO event_requirements (event_id, product_id, quantity, source, source_label, application_id, created_by)
                VALUES (${input.eventId}, ${a.accessory_id}, ${round3(Number(a.quantity) * input.quantity)}, 'accessory',
                        ${"Accessory for " + a.name}, ${r.id}, ${actor.id})`;
-    await audit(tx, actor, "event", input.eventId, "requirement.add", `Added ${input.quantity} × ${input.productId}`);
+    await audit(tx, actor, "event", input.eventId, "requirement.add", `Added ${input.quantity} × ${p.name}`);
     return r.id;
   }, sql);
 }

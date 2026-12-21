@@ -133,7 +133,7 @@ export async function reserveBulk(
   if (!(input.quantity > 0)) throw new DomainError("Quantity must be greater than zero.");
   return inTransaction(async (tx) => {
     const ev = await eventForUpdate(tx, actor, input.eventId);
-    const [p] = await tx`SELECT tracking_type FROM products WHERE id = ${input.productId} AND organisation_id = ${actor.organisationId} FOR UPDATE`;
+    const [p] = await tx`SELECT tracking_type, name FROM products WHERE id = ${input.productId} AND organisation_id = ${actor.organisationId} FOR UPDATE`;
     if (!p) throw new DomainError("Product not found.", "not_found");
     if (p.tracking_type === "serialised") throw new DomainError("Reserve serialised equipment by asset.");
     const pools = await poolAvailability(tx, actor, input.productId, ev.periodRange);
@@ -147,7 +147,7 @@ export async function reserveBulk(
       VALUES (${actor.organisationId}, ${ev.id}, ${input.productId}, ${input.poolLocationId}, ${input.quantity},
               ${input.status ?? "confirmed"}, ${ev.period}::tstzrange, ${actor.id})
       RETURNING id`;
-    await audit(tx, actor, "event", ev.id, "reserve", `Reserved ${input.quantity} × product ${input.productId}`);
+    await audit(tx, actor, "event", ev.id, "reserve", `Reserved ${input.quantity} × ${p.name} from ${pool?.poolLocationName}`);
     return a.id;
   }, sql);
 }
