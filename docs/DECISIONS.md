@@ -24,3 +24,5 @@
 | D-020 | Exported text cells starting with = + - @ are prefixed with ' | Stops spreadsheet formula injection from item names or notes |
 | D-021 | "Dispatched" and "in transit" are one transfer status (`in_transit`) | Once it leaves the source it is moving; a separate click added nothing for a small team |
 | D-022 | A permanent bulk transfer is recorded as two `home_change` lines (leave old pool, join new pool) linked to the transfer | Bulk stock is pooled by home location; the ledger stays balanced and traceable |
+| D-023 | A stocktake's expected quantities are a snapshot taken when counting starts; a correction is refused if that stock has since moved | Counts can take hours while events run; correcting against a moving balance would silently undo real movements |
+| D-024 | Counts are entered by anyone with `stocktake.count`; only `stocktake.reconcile` turns a difference into a stock change, always with a note | Spec: counts must not overwrite inventory automatically; reconciliation must be authorised |
