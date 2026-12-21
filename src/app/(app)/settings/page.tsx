@@ -33,7 +33,7 @@ export default async function SettingsPage() {
         <Panel title="Organisation and branding" className="mb-5">
           <ActionForm action={updateOrganisationAction} submitLabel="Save settings" className="grid gap-3 md:grid-cols-2">
             <Field label="Organisation name" name="name"><input id="name" name="name" className="input" required defaultValue={org.name} /></Field>
-            <Field label="App name (shown in the sidebar)" name="appName"><input id="appName" name="appName" className="input" required defaultValue={org.app_name} /></Field>
+            <Field label="App name (shown at the top)" name="appName"><input id="appName" name="appName" className="input" required defaultValue={org.app_name} /></Field>
             <Field label="Default turnaround for new events (minutes)" name="defaultTurnaroundMinutes" hint="Time after return for checking kit before it can be booked again">
               <input id="defaultTurnaroundMinutes" name="defaultTurnaroundMinutes" type="number" min="0" className="input" required defaultValue={org.default_turnaround_minutes} /></Field>
             <Field label="Logo (PNG, JPEG or WebP, up to 200 KB)" name="logo">
@@ -41,7 +41,7 @@ export default async function SettingsPage() {
             {org.logo_url && (
               <div className="flex items-center gap-3 md:col-span-2">
                 {/* eslint-disable-next-line @next/next/no-img-element -- inline data URL logo */}
-                <img src={org.logo_url} alt="Current logo" className="h-10 w-auto bg-[#1b2a3a] p-1 rounded" />
+                <img src={org.logo_url} alt="Current logo" className="h-10 w-auto border border-line p-1 rounded" />
                 <label className="text-sm flex items-center gap-2"><input type="checkbox" name="removeLogo" value="1" /> Remove logo</label>
               </div>
             )}

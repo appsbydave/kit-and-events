@@ -15,6 +15,7 @@
     "test:smoke": "node tests/e2e/smoke.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/lexend": "^5.3.1",
     "bcryptjs": "^3.0.3",
     "date-fns": "^4.4.0",
     "next": "16.5.3",

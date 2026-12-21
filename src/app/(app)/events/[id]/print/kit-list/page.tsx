@@ -34,7 +34,7 @@ export default async function KitListPrint({ params }: PageProps<"/events/[id]/p
       {reqs.length === 0 && <p className="text-sm my-4">No equipment is on this event&apos;s kit list yet.</p>}
       {[...groups.entries()].map(([label, rows]) => (
         <section key={label} className="mb-4">
-          <h2 className="font-semibold text-sm bg-[#eef1f4] px-2 py-1 border border-line">{label}</h2>
+          <h2 className="font-semibold text-sm bg-off-bg px-2 py-1 border border-line">{label}</h2>
           <table className="tbl w-full text-sm">
             <thead><tr><th>Item</th><th className="num w-20">Qty</th><th className="w-12 text-center">Out</th><th className="w-12 text-center">Back</th><th className="w-44">Notes</th></tr></thead>
             <tbody>

@@ -50,7 +50,7 @@ export default async function PickListPrint({ params }: PageProps<"/events/[id]/
       {sorted.length === 0 && <p className="text-sm my-4">Nothing left to pick.{alreadyPicked ? ` ${alreadyPicked} lines are already picked.` : ""}</p>}
       {sorted.map((g) => (
         <section key={g.crumb} className="mb-4">
-          <h2 className="font-semibold text-sm bg-[#eef1f4] px-2 py-1 border border-line">{g.crumb}</h2>
+          <h2 className="font-semibold text-sm bg-off-bg px-2 py-1 border border-line">{g.crumb}</h2>
           <table className="tbl w-full text-sm">
             <thead><tr><th className="w-8">Picked</th><th>Item</th><th className="w-28">Asset / code</th><th className="num w-20">Qty</th><th className="w-40">Notes</th></tr></thead>
             <tbody>

@@ -1,48 +1,47 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { visibleGroups } from "@/components/nav-items";
-import { PageHeader } from "@/components/ui";
 import { logoutAction } from "@/server/auth/actions";
 import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
 
 export const metadata = { title: "Menu" };
 
-/** Every screen in one list, for phones, where the bottom bar only has room for five. */
+/** Every screen as a grid of large icons: the Menu tab on phones, "Show all" on a computer. */
 export default async function MenuPage() {
   // Sign out lives here on phones, so it must stay reachable with a temporary password.
   const user = await pageUser(undefined, { allowTemporaryPassword: true });
   const groups = visibleGroups((p) => can(user, p));
   return (
-    <>
-      <PageHeader title="Menu" />
-      <div className="grid gap-5 max-w-2xl">
+    <div className="-m-4 min-h-[calc(100dvh-8rem)] bg-white p-4 md:m-0 md:min-h-0 md:max-w-3xl md:rounded-2xl md:border md:border-line md:p-8">
+      <h1 className="mb-5 text-2xl font-medium">Menu</h1>
+      <div className="grid gap-6">
         {groups.map((g) => (
           <section key={g.title}>
-            <h2 className="text-sm font-semibold text-muted mb-1.5">{g.title}</h2>
-            <ul className="bg-panel border border-line rounded-lg divide-y divide-line">
+            <h2 className="mb-3 font-medium">{g.title}</h2>
+            <ul className="grid grid-cols-3 gap-x-2 gap-y-4 min-[380px]:grid-cols-4 md:grid-cols-6">
               {g.items.map((i) => (
                 <li key={i.href}>
-                  <Link href={i.href} className="flex items-center gap-3 px-4 py-2.5 min-h-14 hover:bg-canvas">
-                    <span aria-hidden="true" className="w-6 text-center text-xl text-brand">{i.icon}</span>
-                    <span className="flex-1">
-                      <span className="block font-medium">{i.label}</span>
-                      <span className="block text-sm text-muted">{i.about}</span>
+                  <Link href={i.href} className="group flex flex-col items-center gap-2 text-center text-sm leading-tight">
+                    <span className={`flex h-15 w-15 items-center justify-center rounded-2xl text-brand-dark group-hover:ring-2 group-hover:ring-brand ${i.href === "/settings" ? "bg-highlight" : "bg-brand-pale"}`}>
+                      <Icon name={i.icon} className="h-7 w-7" />
                     </span>
-                    <span aria-hidden="true" className="text-muted">›</span>
+                    {i.short ?? i.label}
                   </Link>
                 </li>
               ))}
             </ul>
           </section>
         ))}
-        <section>
-          <h2 className="text-sm font-semibold text-muted mb-1.5">Signed in as {user.displayName}</h2>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/account" className="btn btn-secondary">My account</Link>
-            <form action={logoutAction}><button className="btn btn-secondary">Sign out</button></form>
-          </div>
-        </section>
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3">
+          <Icon name="user" />
+          <Link href="/account" className="flex-1 font-medium hover:underline">
+            {user.displayName}
+            <span className="block text-sm font-normal text-muted">My account</span>
+          </Link>
+          <form action={logoutAction}><button className="btn btn-secondary">Sign out</button></form>
+        </div>
       </div>
-    </>
+    </div>
   );
 }
