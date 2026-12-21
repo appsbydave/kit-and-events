@@ -47,10 +47,11 @@ export function ActionForm({
   );
 }
 
-export function Field({ label, name, hint, children }: { label: string; name: string; hint?: string; children?: ReactNode }) {
+/** `id` is the control's id when it differs from `name` (e.g. several forms on one page). */
+export function Field({ label, name, id, hint, children }: { label: string; name: string; id?: string; hint?: string; children?: ReactNode }) {
   return (
     <div className="field">
-      <label htmlFor={name}>{label}</label>
+      <label htmlFor={id ?? name}>{label}</label>
       {children ?? <input id={name} name={name} className="input" />}
       {hint && <span className="hint">{hint}</span>}
     </div>

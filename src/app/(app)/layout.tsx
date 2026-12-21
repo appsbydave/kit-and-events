@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
   { href: "/reports", label: "Reports", icon: "≡" },
   { href: "/data", label: "Import & export", icon: "⇅" },
   { href: "/settings", label: "Settings", icon: "⚙" },
+  { href: "/help", label: "Help", icon: "?" },
 ];
 
 const TABS: NavItem[] = [
@@ -31,14 +32,16 @@ const TABS: NavItem[] = [
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   // The layout also wraps /account, so it must not bounce users with a temporary password.
   const user = await pageUser(undefined, { allowTemporaryPassword: true });
-  const [org] = await sql<{ app_name: string; name: string; is_demo: boolean }[]>`
-    SELECT app_name, name, is_demo FROM organisations WHERE id = ${user.organisationId}`;
+  const [org] = await sql<{ app_name: string; name: string; is_demo: boolean; logo_url: string | null }[]>`
+    SELECT app_name, name, is_demo, logo_url FROM organisations WHERE id = ${user.organisationId}`;
   const roles = [...new Set(user.grants.map((g) => ROLE_LABELS[g.role]))].join(", ");
   return (
     <div className="app-shell min-h-screen md:grid md:grid-cols-[15rem_1fr]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:p-2 focus:bg-white">Skip to content</a>
       <aside className="no-print hidden md:flex flex-col bg-[#1b2a3a] text-white px-3 py-4 sticky top-0 h-screen">
         <Link href="/" className="px-3 mb-4 block">
+          {/* eslint-disable-next-line @next/next/no-img-element -- inline data URL logo */}
+          {org.logo_url && <img src={org.logo_url} alt="" className="h-10 w-auto mb-2" />}
           <div className="font-semibold">{org.app_name}</div>
           <div className="text-xs text-white/60">{org.name}</div>
         </Link>

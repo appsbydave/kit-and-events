@@ -1,0 +1,122 @@
+/**
+ * Quick-start guides, shown in the app at /help (and printable from there).
+ * Written in a small Markdown subset: "## " headings, "1. " and "- " lists,
+ * **bold**, and blank lines between paragraphs. Keep the wording plain.
+ */
+export type Guide = { slug: "volunteer" | "event-manager" | "admin"; title: string; audience: string; body: string };
+
+export const GUIDES: Guide[] = [
+  {
+    slug: "volunteer",
+    title: "Volunteer quick start",
+    audience: "For anyone helping to pack, set up, return or count equipment.",
+    body: `
+## Signing in
+
+1. Go to the site address you were given and sign in with your email and the temporary password.
+2. You'll be asked to choose your own password straight away.
+3. On a phone, the buttons along the bottom take you to Home, Events, Inventory and Scan.
+
+## Picking kit for an event
+
+1. Open **Operations**, or open the event and choose the **Pick & Dispatch** tab.
+2. Each line says what to take and which shelf it lives on. Fetch it, then tap **Picked**.
+3. For tagged items (they have a code like MIC-01), pick the exact one listed, or scan its label.
+4. If something isn't there or is broken, tap **Problem?** on that line and say what's wrong. Don't take a substitute without telling the event manager.
+5. Printing a pick list doesn't change anything. Only tapping **Picked** does.
+
+## Bringing kit back
+
+1. Open the event's **Returns & Put-away** tab.
+2. Record what came back, and mark anything damaged or missing. It is never marked returned automatically just because the event ended.
+3. Returned kit then needs **putting away**: take it to the shelf shown and confirm. If it can't go to its usual place, choose where it actually went.
+
+## Scanning labels
+
+1. Tap **Scan** and point the camera at a QR label, or type the code.
+2. Scanning an item shows where it belongs and what state it's in.
+3. Scanning a shelf label first, then items, puts them away to that shelf.
+
+## Counting a cupboard (stocktake)
+
+1. Open **Stocktakes** and open the one you've been asked to count.
+2. Enter how many you can see of each item, and Found or Not found for tagged items. Use the note box for anything odd.
+3. Press **Save counts** as you go, and **Save and submit for checking** when every line is counted.
+4. Counting never changes stock. Someone with permission checks the differences.
+
+## If something goes wrong
+
+- Every action shows a clear message. If it says nothing was saved, try again or tell the event manager.
+- Report broken or missing kit under **Issues & Maintenance**, or with **Problem?** while picking.
+`,
+  },
+  {
+    slug: "event-manager",
+    title: "Event manager quick start",
+    audience: "For people who plan events and their equipment.",
+    body: `
+## Create an event
+
+1. **Events → Create event**, or start from a template to copy its kit list and suggested times.
+2. **Preparation starts** is when kit is reserved from, and **Equipment due back** is when it should return. The turnaround after that is time to check kit before anyone else can book it.
+3. Save. You'll go straight to the kit list.
+
+## Build the kit list
+
+1. On the **Kit List** tab, add kits (bundles such as "Small PA") or individual items.
+2. Quantities from several kits add together into one list. The app shows anything short across all your events at the same time.
+3. Press **Confirm and reserve** when the list is ready. This holds the stock, so no other event can book the same kit. If anything is short, you'll see exactly what and from which venue.
+4. If you must go ahead short, tick to acknowledge the shortage and say why.
+
+## Print what the team needs
+
+- The **Print** buttons give an A4 kit list and pick list grouped by shelf. Printing never changes stock.
+
+## On the day and afterwards
+
+1. Volunteers pick, then you or they **Dispatch** it, which records it leaving.
+2. After the event, record returns on **Returns & Put-away**. Anything not back stays "out" and shows as overdue after the due date.
+3. Close the event when everything is back, put away, or recorded as missing or damaged. You can't close it with kit unaccounted for, unless an administrator records an exception.
+
+## Moving kit between venues
+
+- Use **Transfers** to send stock to another venue for a while, or permanently (which changes its home). It is marked in transit until the other end confirms receipt.
+
+## Useful reports
+
+- **Reports → Availability** shows what's free for a set of dates. **Upcoming shortages** lists events that still need kit. **Overdue returns** lists what hasn't come back.
+`,
+  },
+  {
+    slug: "admin",
+    title: "Administrator quick start",
+    audience: "For the people who set up and look after the system.",
+    body: `
+## First steps
+
+1. Sign in and change the temporary password.
+2. **Settings**: set the organisation name, app name, logo and default turnaround time.
+3. **Settings → Add a user** for each person. Give them a role: Administrator, Event manager, Kit coordinator / storekeeper, Volunteer or Read-only. A role can be limited to one venue. Add several administrators so you're never locked out.
+4. The temporary password is shown once. Pass it on securely. They must change it when they first sign in.
+
+## Set up locations and equipment
+
+1. **Locations**: build venues, then rooms, cupboards and shelves inside them. Each item has a **home** shelf, which is where put-away sends it back to.
+2. **Inventory → Add equipment**: tagged items (each one has its own code, like a microphone) or bulk stock (like cables or chairs). Set a minimum stock for consumables to get low-stock warnings.
+3. Bringing in a spreadsheet? Use **Import & export**. Download the template, upload your CSV and check the preview. Nothing is saved until you confirm, and existing records are never silently overwritten.
+4. **Kits & Templates**: make reusable kits ("Small PA") and event templates ("Sunday service").
+5. Print QR labels from an item's page or a location's page (**QR labels**, A4, 3 × 8 per sheet).
+
+## Keeping stock accurate
+
+- **Stocktakes**: start one for a venue or cupboard. Volunteers count, and you reconcile each difference with a note. Corrections are written to the history and can't be deleted.
+- **Issues & Maintenance**: track repairs, and write off kit that can't be fixed. Writing off needs the stock-adjust permission.
+- Every movement is recorded with who did it and when. Use **Reports → Movement history**, or export it.
+
+## Backups and data
+
+- The database is backed up by the hosting provider. See docs/DEPLOYMENT.md in the code repository for restore steps.
+- **Import & export** downloads any list as CSV, for your own records.
+`,
+  },
+];

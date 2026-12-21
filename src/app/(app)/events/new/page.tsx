@@ -18,21 +18,22 @@ export default async function NewEvent({ searchParams }: PageProps<"/events/new"
   const user = await pageUser("events.manage");
   const sp = await searchParams;
   const templateId = typeof sp.template === "string" && /^[0-9a-f-]{36}$/.test(sp.template) ? sp.template : null;
-  const [sites, templates] = await Promise.all([
+  const [sites, templates, [org]] = await Promise.all([
     sql<{ id: string; name: string }[]>`SELECT id, name FROM locations WHERE organisation_id = ${user.organisationId} AND type = 'site' AND NOT is_archived ORDER BY sort_order, name`,
     sql`SELECT id, name, event_type, default_duration_minutes, default_prep_minutes, default_return_minutes
         FROM event_templates WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY lower(name)`,
+    sql<{ default_turnaround_minutes: number }[]>`SELECT default_turnaround_minutes FROM organisations WHERE id = ${user.organisationId}`,
   ]);
   const t = templates.find((x) => x.id === templateId);
 
   // With a template, suggest times from its defaults, starting tomorrow at 10:00 London time.
-  let v: EventValue = {};
+  let v: EventValue = { turnaround_minutes: org.default_turnaround_minutes };
   if (t) {
     const tomorrow = londonTomorrow();
     const start = londonLocalToDate(`${tomorrow}T10:00`);
     const end = new Date(start.getTime() + (t.default_duration_minutes ?? 120) * MIN);
     v = {
-      event_type: t.event_type, start_at: start, end_at: end,
+      ...v, event_type: t.event_type, start_at: start, end_at: end,
       prep_start: new Date(start.getTime() - t.default_prep_minutes * MIN),
       return_due: new Date(end.getTime() + t.default_return_minutes * MIN),
     };

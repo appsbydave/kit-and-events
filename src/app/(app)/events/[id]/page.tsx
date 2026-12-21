@@ -109,10 +109,10 @@ async function Overview({ e, manage, sites }: { e: EventRow; manage: boolean; si
               <ActionForm action={duplicateEventAction} submitLabel="Duplicate" className="grid gap-3 sm:grid-cols-2">
                 <input type="hidden" name="eventId" value={e.id} />
                 <Field label="Name" name="name"><input id="dname" name="name" className="input" defaultValue={e.name} /></Field>
-                <Field label="Preparation starts" name="prepStart"><input name="prepStart" type="datetime-local" required className="input" /></Field>
-                <Field label="Event starts" name="startAt"><input name="startAt" type="datetime-local" required className="input" /></Field>
-                <Field label="Event ends" name="endAt"><input name="endAt" type="datetime-local" required className="input" /></Field>
-                <Field label="Equipment due back" name="returnDue"><input name="returnDue" type="datetime-local" required className="input" /></Field>
+                <Field label="Preparation starts" name="prepStart" id="dup-prepStart"><input id="dup-prepStart" name="prepStart" type="datetime-local" required className="input" /></Field>
+                <Field label="Event starts" name="startAt" id="dup-startAt"><input id="dup-startAt" name="startAt" type="datetime-local" required className="input" /></Field>
+                <Field label="Event ends" name="endAt" id="dup-endAt"><input id="dup-endAt" name="endAt" type="datetime-local" required className="input" /></Field>
+                <Field label="Equipment due back" name="returnDue" id="dup-returnDue"><input id="dup-returnDue" name="returnDue" type="datetime-local" required className="input" /></Field>
               </ActionForm>
             </div>
           </details>
@@ -236,17 +236,17 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
           <div className="grid gap-4 lg:grid-cols-3">
             <ActionForm action={addRequirementAction} submitLabel="Add item" resetOnSuccess className="grid gap-2">
               <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="kind" value="product" />
-              <Field label="Equipment" name="ref"><select id="ref-p" name="ref" className="input" required><option value="">Choose…</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.code})</option>)}</select></Field>
-              <Field label="Quantity" name="quantity"><input name="quantity" type="number" min="0" step="any" defaultValue={1} className="input" /></Field>
+              <Field label="Equipment" name="ref" id="ref-p"><select id="ref-p" name="ref" className="input" required><option value="">Choose…</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.code})</option>)}</select></Field>
+              <Field label="Quantity" name="quantity" id="qty-p"><input id="qty-p" name="quantity" type="number" min="0" step="any" defaultValue={1} className="input" /></Field>
             </ActionForm>
             <ActionForm action={addRequirementAction} submitLabel="Insert kit" resetOnSuccess className="grid gap-2">
               <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="kind" value="kit" />
-              <Field label="Reusable kit" name="ref"><select id="ref-k" name="ref" className="input" required><option value="">{kits.length ? "Choose…" : "No kits yet"}</option>{kits.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select></Field>
-              <Field label="How many kits" name="quantity"><input name="quantity" type="number" min="1" step="1" defaultValue={1} className="input" /></Field>
+              <Field label="Reusable kit" name="ref" id="ref-k"><select id="ref-k" name="ref" className="input" required><option value="">{kits.length ? "Choose…" : "No kits yet"}</option>{kits.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select></Field>
+              <Field label="How many kits" name="quantity" id="qty-k"><input id="qty-k" name="quantity" type="number" min="1" step="1" defaultValue={1} className="input" /></Field>
             </ActionForm>
             <ActionForm action={addRequirementAction} submitLabel="Apply template" resetOnSuccess className="grid gap-2">
               <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="kind" value="template" />
-              <Field label="Event template" name="ref" hint="Adds a snapshot; later template edits won't change this event."><select id="ref-t" name="ref" className="input" required><option value="">{templates.length ? "Choose…" : "No templates yet"}</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+              <Field label="Event template" name="ref" id="ref-t" hint="Adds a snapshot; later template edits won't change this event."><select id="ref-t" name="ref" className="input" required><option value="">{templates.length ? "Choose…" : "No templates yet"}</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
             </ActionForm>
           </div>
         </Panel>
