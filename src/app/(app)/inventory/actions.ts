@@ -8,6 +8,7 @@ import { requirePermission } from "@/server/auth/session";
 import { DomainError } from "@/server/errors";
 import { createCategory, createProduct, updateProduct } from "@/server/services/catalogue";
 import { correctBulk, intakeAsset, intakeBulk, relocate } from "@/server/services/inventory";
+import { ACCESSORY_MODES, removeAccessory, setAccessory } from "@/server/services/kits";
 
 const productFromForm = (fd: FormData) => ({
   name: str(fd, "name"),
@@ -124,5 +125,28 @@ export async function relocateAction(_p: ActionResult | null, fd: FormData) {
     });
     revalidatePath(`/inventory/${productId}`);
     return { message: "Moved" };
+  });
+}
+
+export async function setAccessoryAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("catalogue.manage");
+    const productId = String(fd.get("productId"));
+    const accessoryId = str(fd, "accessoryId");
+    if (!accessoryId) throw new DomainError("Choose an accessory.");
+    const mode = (ACCESSORY_MODES as readonly string[]).includes(String(fd.get("mode"))) ? (String(fd.get("mode")) as (typeof ACCESSORY_MODES)[number]) : "auto";
+    await setAccessory(u, { productId, accessoryId, quantity: num(fd, "quantity") ?? 0, mode });
+    revalidatePath(`/inventory/${productId}`);
+    return { message: "Accessory linked" };
+  });
+}
+
+export async function removeAccessoryAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("catalogue.manage");
+    const productId = String(fd.get("productId"));
+    await removeAccessory(u, productId, String(fd.get("accessoryId")));
+    revalidatePath(`/inventory/${productId}`);
+    return { message: "Removed" };
   });
 }

@@ -104,7 +104,7 @@ async function main() {
   const projKit = await kit("Projection kit", [[projector, 1], [laptop, 1], [hdmi, 2], [reel, 1]]);
   await sql`INSERT INTO product_accessories (product_id, accessory_id, quantity, mode) VALUES (${speaker}, ${iec}, 1, 'auto'), (${sm58}, ${xlr5}, 1, 'suggest')`;
 
-  const [tpl] = await sql<{ id: string }[]>`INSERT INTO event_templates (organisation_id, name, event_type, is_demo) VALUES (${org.id}, 'Youth Group', 'Youth group', true) RETURNING id`;
+  const [tpl] = await sql<{ id: string }[]>`INSERT INTO event_templates (organisation_id, name, event_type, default_duration_minutes, default_prep_minutes, default_return_minutes, is_demo) VALUES (${org.id}, 'Youth Group', 'Youth group', 120, 60, 60, true) RETURNING id`;
   await sql`INSERT INTO event_template_items (template_id, kit_id, quantity, sort_order) VALUES (${tpl.id}, ${projKit}, 1, 1)`;
   await sql`INSERT INTO event_template_items (template_id, product_id, quantity, sort_order) VALUES (${tpl.id}, ${games}, 2, 2), (${tpl.id}, ${chair}, 30, 3), (${tpl.id}, ${table}, 4, 4)`;
 

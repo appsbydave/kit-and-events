@@ -8,7 +8,7 @@ started this repo). Its phases (section 19) and acceptance tests (section 18) ar
 
 Status key: `[x]` done and tested · `[~]` partly done (see note) · `[ ]` not started
 
-Last updated: 2026-12-21 (phase 0–1 foundations, start of phase 2)
+Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory loaded on the preview)
 
 ---
 
@@ -65,9 +65,10 @@ Last updated: 2026-12-21 (phase 0–1 foundations, start of phase 2)
 - [x] Event duplication (copies details + requirements only; never allocations/history)
 - [ ] Recurring series (weekly/fortnightly/monthly/custom), edit one / this-and-future / series. Table `event_series` exists; no UI/service yet
 - [x] Kits: recipes, nested kits with cycle prevention, optional components (DB + service)
-- [ ] Kits & Templates UI (create/edit kits, components, substitutes, accessories, templates). **Next up.**
+- [x] Kits & Templates UI: create/edit/copy/archive kits, nested kits, optional lines, reorder, substitutes, "how many can I make?" per site; templates with default timings; create event from template
+- [x] Product accessories UI (always add / suggest / optional extra); suggested accessories offered on the event kit list
 - [x] Apply kit ×N, apply template, add item, remove line; template snapshot semantics
-- [x] Auto accessories (`mode = auto`) added with item; [ ] "suggest"/"optional" accessory prompts in UI
+- [x] Auto accessories (`mode = auto`) added with item; suggest/optional shown as one-click suggestions
 - [ ] Copy kit list from another event; save kit list as template
 - [ ] Approved substitutes offered on shortages (table exists)
 - [x] Consolidated requirement status (required / reserved / short, with sources)
@@ -83,7 +84,7 @@ Last updated: 2026-12-21 (phase 0–1 foundations, start of phase 2)
 - [ ] Revalidate future reservations when an item is quarantined/written off (flag events at risk)
 - [ ] "At risk" flag on future bookings when stock is overdue/awaiting put-away
 
-## Phase 3: equipment operations (core lifecycle, highest priority after Phase 2 UI)
+## Phase 3: equipment operations (core lifecycle). **Next up.**
 
 - [ ] Kit list document (A4 print)
 - [ ] Pick list generation grouped Site → Building → Room → Cupboard → Shelf → Container (`location_route_key`)
@@ -120,6 +121,7 @@ Last updated: 2026-12-21 (phase 0–1 foundations, start of phase 2)
 
 - [x] Automated tests (Vitest, real Postgres): spec tests 1, 2, 3, 4, 5, 6, 7, 18 (idempotency part), 20 (pre-dispatch), 21, 23 (matrix + page gates)
 - [ ] Spec tests 8–17, 19, 20 (post-dispatch), 22, 24, 25 and the critical end-to-end test
+- [x] Browser check for kits `node tests/e2e/kits.mjs` (add nested kit, loop refused, event from template, volunteer read-only)
 - [x] Browser smoke test `npm run test:smoke` (headless Chrome via puppeteer-core: login, main pages, confirm refusal, volunteer blocked from manager pages)
 - [ ] Full browser E2E suite for the critical workflow once Phase 3 exists
 - [ ] Accessibility audit (axe), keyboard-only pass
@@ -135,7 +137,7 @@ Last updated: 2026-12-21 (phase 0–1 foundations, start of phase 2)
 | Spec test | Status | Where |
 |---|---|---|
 | 1 Multi-site inventory | ✅ | `tests/reservations.test.ts` "Test 1" |
-| 2 Kit generation | ✅ | "Tests 2, 3, 6" |
+| 2 Kit generation | ✅ | "Tests 2, 3, 6" + `tests/kits.test.ts` (nesting, loops, snapshots) |
 | 3 Overlapping requirements | ✅ | same + `tests/availability-core.test.ts` |
 | 4 Double-booking prevention | ✅ | "Test 4" |
 | 5 Quantity availability | ✅ | "Test 5" + core tests (touching intervals) |
@@ -153,8 +155,19 @@ Last updated: 2026-12-21 (phase 0–1 foundations, start of phase 2)
 
 ## Known limitations / honest notes
 
-- No UI yet for kits/templates, picking, dispatch, returns, issues, reports or settings.
+- No UI yet for picking, dispatch, returns, issues, reports or settings.
   Those nav items show a "not built yet" page rather than fake buttons.
 - `autoAllocate` reserves line by line in separate transactions; a mid-way failure leaves
   earlier lines reserved (correct, never over-booked, but not all-or-nothing).
 - Login throttle is in-memory per server process.
+
+## Live preview data (kitlist.appsbydave.com)
+
+- Organisation **St Mungo's** (real, not demo): 106 equipment types, 402 units, 49 locations, loaded 21/12/2026
+  from Dave's "Overall kit list" spreadsheet (last updated 08/09/2025) as opening-balance intake movements.
+  Skipped: Yamaha LS9-32 (marked Sold) and the BHS ceiling LIGHTS row (no quantity).
+- Sheet locations that weren't one of Dave's named storage areas became containers under the venue
+  (e.g. Balerno High School → Stage flightcase). MC upstairs items went to "Upstairs spares (to sort)". Livingston (LIV)
+  kit went to the Van, except the Amp rack and installed speakers (St Margaret's Academy).
+- All imported items are quantity-based (bulk); spare eartips are consumable. No serial numbers in the sheet.
+- The demo organisation still exists for testing with the demo logins. The Vercel build no longer runs `db:seed-demo`.
