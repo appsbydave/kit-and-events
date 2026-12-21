@@ -100,7 +100,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Digital picking: per-asset Pick, quantity entry defaulting to the full remaining quantity, partial picks, cannot exceed the reservation (DB CHECK + service), bulk "Pick everything left"
 - [x] Pick → `pick` movement + allocation.qty_picked; "Put back" (un-pick); optional staging location (prep area, container, vehicle)
 - [x] Report issue from pick list ("Problem?" on each line): item goes out of service, reservation shrinks so the event shows the shortage to re-reserve (Phase 4)
-- [x] Dispatch: per line and "Dispatch everything picked"; partial dispatch; cannot exceed picked; stock and assets go into event custody
+- [x] Dispatch: per line and "Send out everything picked"; partial dispatch; cannot exceed picked; stock and assets go into event custody
 - [x] Returns tab: still out, awaiting put-away, missing, picked-not-sent, damaged; "All back, good, on their shelves" bulk action
 - [x] Inspection on receipt: good → awaiting put-away (or straight to shelf); damaged/faulty/incomplete → quarantined with a required note
 - [x] One-tap put-away when returned straight to home (combined receive + inspect + put-away)
@@ -134,7 +134,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] One list of screens in `src/components/nav-items.ts` for the sidebar, Menu page and tabs; entries people may not open are hidden
 - [x] Redesign stage 1: St Mungo's brand colours and Lexend (`src/app/globals.css` tokens), line icons (`src/components/Icon.tsx`), dock on a computer, purple top bar on phones, Menu as an icon grid on white; Dashboard is now Home, Operations is now Pick & return
 - [x] Stage 2: Home led by the next job (`src/server/services/home.ts`): overdue returns first, then by date; then put-away, events to close and problems; only jobs the person's role allows. Tests: `tests/home.test.ts`
-- [ ] Stage 3: picking and returns on a phone
+- [x] Stage 3: picking and returns as tick lists on a phone (`src/components/TickRow.tsx`, `events/[id]/ops.tsx`): grouped by place, one tap to pick, untick or return, less common choices behind the item's name; finished places fold away; picking in bulk takes kit from where it actually is. Test: `tests/e2e/operations.mjs`
 - [ ] Stage 4: Inventory, Events and Locations as phone-friendly lists, filters folded away
 - [ ] Stage 5: Settings split into sections (after the Planning Center connection work)
 
