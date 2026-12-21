@@ -19,7 +19,7 @@ import { audit } from "./reservations";
 
 /** Planning Center's API. PLANNING_CENTER_API_URL only exists so browser tests can point at a stand-in server. */
 const pcoBase = () => process.env.PLANNING_CENTER_API_URL || "https://api.planningcenteronline.com";
-export type Fetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+export type Fetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; url?: string; redirected?: boolean; json(): Promise<unknown> }>;
 const defaultFetch: Fetch = (url, init) => fetch(url, { ...init, cache: "no-store" });
 
 // ---------------------------------------------------------------- secrets
@@ -64,6 +64,9 @@ async function pcoErrorDetail(res: { json(): Promise<unknown> }) {
 /** Tokens are plain hex/alphanumeric strings; copying on a phone can add spaces, line breaks or invisible characters. */
 export const cleanToken = (v: string | null | undefined) => (v ?? "").replace(/[\s\u200B-\u200D\uFEFF\u00A0]/g, "");
 
+/** What kind of characters a credential holds, for the log; never the value itself. */
+const shape = (v: string) => /^[0-9a-f]+$/.test(v) ? "hex" : /^[A-Za-z0-9_]+$/.test(v) ? "letters/digits/_" : `other characters: ${[...new Set(v.replace(/[A-Za-z0-9_]/g, ""))].map((c) => "U+" + c.codePointAt(0)!.toString(16)).join(" ")}`;
+
 async function pcoGet(creds: Creds, path: string, f: Fetch) {
   const auth = Buffer.from(`${creds.appId}:${creds.secret}`).toString("base64");
   let res;
@@ -76,9 +79,9 @@ async function pcoGet(creds: Creds, path: string, f: Fetch) {
   if (!res.ok) {
     // Log what Planning Center said (status and its error text; never the credentials) so failures can be diagnosed.
     const detail = await pcoErrorDetail(res);
-    console.warn("[planning-center]", res.status, path.replace(/\?.*/, ""), detail ?? "(no error detail)", `app id length ${creds.appId.length}, secret length ${creds.secret.length}`);
+    console.warn("[planning-center]", res.status, path.replace(/\?.*/, ""), detail ?? "(no error detail)", `app id length ${creds.appId.length} (${shape(creds.appId)}, starts ${creds.appId.slice(0, 8)}), secret length ${creds.secret.length} (${shape(creds.secret)}), redirected ${res.redirected ?? false} to ${res.url ? new URL(res.url).host : "?"}`);
     if (res.status === 401) throw new DomainError(
-      "Planning Center didn't accept the Client ID and secret" + (detail ? ` (it said: "${detail}")` : "") + ". Create a new token at api.planningcenteronline.com/personal_access_tokens (not an OAuth application) and copy its Client ID and Secret.");
+      "Planning Center didn't accept the Client ID and secret" + (detail ? ` (it said: "${detail}")` : "") + `. We sent a Client ID of ${creds.appId.length} characters and a Secret of ${creds.secret.length} characters; check those match what Planning Center showed, and that the Client ID and Secret aren't swapped.`);
   }
   if (res.status === 401) throw new DomainError("Planning Center didn't accept the Client ID and secret. Create a new token at api.planningcenteronline.com/personal_access_tokens and copy both again.");
   if (res.status === 403) throw new DomainError("This Planning Center token can't see that part of Planning Center. The person who made it needs access to Calendar or Services.", "forbidden");

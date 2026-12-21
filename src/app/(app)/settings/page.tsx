@@ -66,8 +66,8 @@ export default async function SettingsPage() {
                 press <strong>Create token</strong>, then paste its <strong>Client ID</strong> and <strong>Secret</strong> here. Planning Center shows the secret only once.
                 It is stored here encrypted and never shown again. (Don&apos;t use an &ldquo;OAuth application&rdquo;: its ID and secret won&apos;t work.)
               </p>
-              <Field label="Client ID" name="pcoAppId"><input id="pcoAppId" name="pcoAppId" className="input font-mono" required autoComplete="off" /></Field>
-              <Field label="Secret" name="pcoSecret"><input id="pcoSecret" name="pcoSecret" type="password" className="input font-mono" required autoComplete="off" /></Field>
+              <Field label="Client ID" name="pcoAppId"><input id="pcoAppId" name="pcoAppId" className="input font-mono" required autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" /></Field>
+              <Field label="Secret" name="pcoSecret"><input id="pcoSecret" name="pcoSecret" type="password" className="input font-mono" required autoComplete="new-password" spellCheck={false} autoCapitalize="off" autoCorrect="off" /></Field>
             </ActionForm>
           )}
         </Panel>

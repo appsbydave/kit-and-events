@@ -155,7 +155,14 @@ describe("Planning Center import", () => {
     expect(cleanToken(" ab12 \n cd34\u200B\u00A0")).toBe("ab12cd34");
     const other = await makeOrg();
     const says: Fetch = async () => ({ ok: false, status: 401, json: async () => ({ errors: [{ title: "Unauthorized", detail: "Invalid token" }] }) });
-    await expect(connect(other.admin, { appId: "x", secret: "y" }, says)).rejects.toThrow(/it said: "Unauthorized: Invalid token".*personal_access_tokens/);
+    await expect(connect(other.admin, { appId: "x", secret: "y" }, says)).rejects.toThrow(/it said: "Unauthorized: Invalid token".*Client ID of 1 characters and a Secret of 1 characters/);
+    // The header is exactly Basic base64("<client id>:<secret>") of the cleaned values, Client ID first.
+    let header = "";
+    const capture: Fetch = async (_u, init) => { header = init.headers.Authorization; return { ok: false, status: 401, json: async () => ({}) }; };
+    const id = "pco_x_" + "a1".repeat(30), sec = "pco_s_" + "Zz9_".repeat(15);
+    await expect(connect(other.admin, { appId: ` ${id}\n`, secret: `${sec}\u200B` }, capture)).rejects.toThrow();
+    expect(header.startsWith("Basic ")).toBe(true);
+    expect(Buffer.from(header.slice(6), "base64").toString("utf8")).toBe(`${id}:${sec}`);
     // A secret pasted with a trailing line break still connects.
     await connect(other.admin, { appId: " app1 ", secret: "s3cret\n" }, fake);
     expect((await getConnection(other.admin)).connected).toBe(true);
