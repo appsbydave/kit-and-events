@@ -122,7 +122,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [ ] Issue photographs (needs file storage; deferred)
 - [x] Stocktakes (`/stocktakes`, migration 0008): start for a location and everything inside it, optionally one category; expected = what was stored there at the start (snapshot); count bulk quantities and found/not found for tagged items; add stock found that wasn't listed; submit; each difference reconciled by `stocktake.reconcile` with a required note (bulk: audited `correction` with the ST reference; tagged item not found: issue + `mark_missing`; or keep records). Refuses to correct a line whose stock moved after the count began. Items out at events, in transit, quarantined or missing are listed separately and never treated as missing. Printable count sheet, cancel, CSV export. Tests: tests/stocktakes.test.ts, tests/e2e/stocktakes.mjs
 - [x] Reports (`/reports`, `reports.view`): availability for a date range (peak booking, free, over-booked), upcoming shortages, inventory by location, low stock, awaiting put-away, overdue returns, missing, damaged/out of service, open maintenance, utilisation, movement history, stocktake results. All live from the records, printable on A4, CSV download (`/api/report/[kind]`, needs `data.export`, audited). Tests: tests/reports.test.ts, tests/e2e/reports.mjs
-- [ ] Settings: branding (app name, logo), users and roles UI, default turnaround
+- [x] Settings: organisation name, app name, logo (PNG/JPEG/WebP ≤ 200 KB, checked by content, stored inline), default turnaround used by new events; users and roles UI. Audited. Tests: tests/organisation.test.ts, tests/e2e/settings.mjs
 - [ ] Optional email notifications
 
 ## Phase 5: testing, refinement, deployment
@@ -132,10 +132,10 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Browser check for kits `node tests/e2e/kits.mjs` (add nested kit, loop refused, event from template, volunteer read-only)
 - [x] Browser smoke test `npm run test:smoke` (headless Chrome via puppeteer-core: login, main pages, confirm refusal, volunteer blocked from manager pages)
 - [ ] Full browser E2E suite for the critical workflow once Phase 3 exists
-- [ ] Accessibility audit (axe), keyboard-only pass
+- [x] Accessibility audit: `node tests/e2e/a11y.mjs` runs axe-core (WCAG 2.0–2.2 A/AA) on every main page, event tabs and phone layout, plus skip-link keyboard check. All clean (fixed nested link in the locations tree and unlabelled kit-list fields). A full manual screen-reader pass is still worth doing
 - [x] Lint, type check, production build clean
 - [x] Deployment and backup docs (`docs/DEPLOYMENT.md`)
-- [ ] Admin / event manager / volunteer quick-start guides (`docs/guides/`)
+- [x] Admin / event manager / volunteer quick-start guides, in the app at `/help` (printable); text in `src/content/guides.ts`, see `docs/guides/README.md`
 - [ ] Rate limiting shared across instances (current login throttle is per-process)
 
 ---

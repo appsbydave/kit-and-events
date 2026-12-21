@@ -27,10 +27,14 @@ function Tree({ nodes, byParent, counts, q }: { nodes: LocationRow[]; byParent: 
         return (
           <li key={n.id}>
             {kids.length ? (
-              <details open={n.depth < 2 || q !== ""}>
-                <summary className="cursor-pointer">{label}</summary>
-                <Tree nodes={kids} byParent={byParent} counts={counts} q={q} />
-              </details>
+              <>
+                <div className="pl-4">{label}</div>
+                {/* The toggle is separate from the link: interactive controls can't be nested inside <summary>. */}
+                <details open={n.depth < 2 || q !== ""} className="ml-4">
+                  <summary className="cursor-pointer text-xs text-muted">Inside {n.name} ({kids.length})</summary>
+                  <Tree nodes={kids} byParent={byParent} counts={counts} q={q} />
+                </details>
+              </>
             ) : (
               <div className="pl-4">{label}</div>
             )}

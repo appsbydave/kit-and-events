@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { runAction, str, type ActionResult } from "@/server/action";
 import { getCurrentUser, currentSessionId, requirePermission } from "@/server/auth/session";
 import { DomainError } from "@/server/errors";
+import { logoToDataUrl, updateOrganisation } from "@/server/services/organisation";
 import { ROLES, changeOwnPassword, createUser, resetPassword, setUserActive, updateUser } from "@/server/services/users";
 
 /** Form sends role_<n> and site_<n> pairs; empty role rows are ignored. */
@@ -70,5 +71,17 @@ export async function changePasswordAction(_p: ActionResult | null, fd: FormData
     });
     revalidatePath("/", "layout");
     return { message: "Password changed. Other devices have been signed out." };
+  });
+}
+
+export async function updateOrganisationAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("settings.manage");
+    const file = fd.get("logo");
+    const logo = fd.get("removeLogo") === "1" ? ({ remove: true } as const)
+      : file instanceof File && file.size > 0 ? { set: await logoToDataUrl(file) } : null;
+    await updateOrganisation(u, { name: str(fd, "name"), appName: str(fd, "appName"), defaultTurnaroundMinutes: str(fd, "defaultTurnaroundMinutes") }, logo);
+    revalidatePath("/", "layout");
+    return { message: "Settings saved" };
   });
 }
