@@ -42,12 +42,28 @@ if (!(await text()).includes("Kit list:")) fail("kit list header missing");
 await page.goto(ev + "?tab=pick");
 if ((await text()) !== before) fail("printing changed the pick tab");
 
-// Pick everything, then dispatch everything.
+// On a phone: tick one line, then untick it. The tick must show what was saved, so check after a reload.
+const pressed = () => page.$$eval('button[aria-pressed="true"]', (b) => b.length);
+await page.setViewport({ width: 390, height: 844 });
+const ticks = await page.$$('button[aria-pressed="false"]');
+if (!ticks.length) fail("nothing to tick");
+if (await ticks[0].evaluate((b) => b.getBoundingClientRect().width) < 44) fail("tick is too small for a thumb");
+await ticks[0].click(); await settle(); await page.reload();
+if ((await pressed()) !== 1) fail("tick did not pick the line");
+await shot("pick-tab-phone", 390);
+await page.$$eval("details", (d) => d.forEach((x) => { x.open = true; }));
+await (await page.$('button[aria-pressed="true"]')).click(); await settle(); await page.reload();
+if ((await pressed()) !== 0) fail("untick did not put the line back");
+// The event itself moves on to "Preparing", so compare from the tabs down.
+const kit = (t) => t.slice(t.indexOf("OverviewKit List"));
+if (kit(await text()) !== kit(before)) fail("ticking and unticking left something changed");
+
+// Pick everything, then send everything out.
 await shot("pick-tab-before");
 if (!(await clickButtonStarting("Pick everything left"))) fail("no bulk pick button");
 await settle(); console.log("pick:", await statusText());
 await page.reload();
-if (!(await clickButtonStarting("Dispatch everything picked"))) fail("no bulk dispatch button");
+if (!(await clickButtonStarting("Send out everything picked"))) fail("no bulk send button");
 await settle(); console.log("dispatch:", await statusText());
 await page.reload(); await shot("pick-tab-after");
 
@@ -56,7 +72,10 @@ await page.goto(BASE + "/operations"); await shot("operations-out");
 if (!(await text()).includes("Youth Weekend Away")) fail("event not shown as out");
 
 // Return everything.
-await page.goto(ev + "?tab=returns"); await shot("returns-before");
+await page.goto(ev + "?tab=returns"); await shot("returns-before"); await shot("returns-phone", 390);
+const outBefore = (await page.$$('button[aria-pressed="false"]')).length;
+await (await page.$('button[aria-pressed="false"]')).click(); await settle(); await page.reload();
+if ((await page.$$('button[aria-pressed="false"]')).length !== outBefore - 1) fail("tick did not record the return");
 if (!(await clickButtonStarting("All back"))) fail("no All back button");
 await settle(); console.log("return:", await statusText());
 await page.reload(); await shot("returns-after");

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { ActionForm } from "@/components/ActionForm";
+import { Icon } from "@/components/Icon";
+import { TickRow } from "@/components/TickRow";
 import { Badge, Empty, Panel } from "@/components/ui";
 import { fmtQty } from "@/lib/format";
 import type { CurrentUser } from "@/server/auth/session";
@@ -15,7 +17,6 @@ import {
 } from "../ops-actions";
 import { pickProblemAction } from "../../issues/actions";
 
-const small = "btn btn-secondary !min-h-8 !py-1 !text-xs";
 const q = (v: unknown) => Number(v);
 
 export interface OpLine {
@@ -53,27 +54,150 @@ export async function eventLines(eventId: string): Promise<OpLine[]> {
   }));
 }
 
+type Place = { id: string; crumb: string };
+
+const idem = () => randomUUID();
 const Hidden = ({ eventId, line }: { eventId: string; line: OpLine }) => (
-  <><input type="hidden" name="eventId" value={eventId} /><input type="hidden" name="allocationId" value={line.id} /><input type="hidden" name="idem" value={randomUUID()} /></>
+  <><input type="hidden" name="eventId" value={eventId} /><input type="hidden" name="allocationId" value={line.id} /><input type="hidden" name="idem" value={idem()} /></>
 );
 
-function QtyInput({ line, max, label }: { line: OpLine; max: number; label: string }) {
+/** A visible label above its control. The label wraps the control, so no ids are needed when a form repeats. */
+const L = ({ label, children }: { label: string; children: ReactNode }) => (
+  <label className="grid gap-1 text-sm font-medium">{label}{children}</label>
+);
+
+function Qty({ line, max, label = "How many" }: { line: OpLine; max: number; label?: string }) {
   if (line.asset_id) return null;
-  return <input name="quantity" type="number" aria-label={label} min="0" max={max} step={line.allows_decimal ? "any" : "1"} defaultValue={max} className="input !w-20 !min-h-8 !py-1" />;
+  return <L label={label}><input name="quantity" type="number" inputMode={line.allows_decimal ? "decimal" : "numeric"} min="0" max={max} step={line.allows_decimal ? "any" : "1"} defaultValue={max} className="input !w-28" /></L>;
 }
 
-function LocationSelect({ name, locations, defaultValue, label, blank }: { name: string; locations: { id: string; crumb: string }[]; defaultValue?: string; label: string; blank?: string }) {
+function PlaceSelect({ name, places, defaultValue, label, blank }: { name: string; places: Place[]; defaultValue?: string; label: string; blank?: string }) {
   return (
-    <select name={name} aria-label={label} defaultValue={defaultValue ?? ""} className="input !w-auto max-w-56 !min-h-8 !py-1 text-xs">
-      {blank !== undefined && <option value="">{blank}</option>}
-      {locations.map((l) => <option key={l.id} value={l.id}>{l.crumb}</option>)}
-    </select>
+    <L label={label}>
+      <select name={name} defaultValue={defaultValue ?? ""} className="input">
+        {blank !== undefined && <option value="">{blank}</option>}
+        {places.map((l) => <option key={l.id} value={l.id}>{l.crumb}</option>)}
+      </select>
+    </L>
   );
 }
 
-function Counts({ line }: { line: OpLine }) {
-  const f = (n: number) => fmtQty(n, line.unit);
-  return <span className="tabular-nums">{f(line.qty_picked)} / {f(line.quantity)} picked · {f(line.qty_dispatched)} sent</span>;
+/** The four steps of an event's kit, so people always know where they are. */
+const STEPS = ["Pick", "Send out", "Bring back", "Put away"] as const;
+
+function stepOf(lines: OpLine[]): number {
+  if (lines.some((l) => l.qty_picked < l.quantity) && !lines.some((l) => l.qty_returned > 0)) return 0;
+  if (lines.some((l) => l.qty_picked > l.qty_dispatched)) return 1;
+  if (lines.some((l) => out(l) > 0)) return 2;
+  return 3;
+}
+
+function Progress({ done, total, word, step }: { done: number; total: number; word: string; step: number }) {
+  return (
+    <div className="no-print sticky top-16 z-[5] -mx-4 border-b border-line bg-panel px-4 py-3 md:static md:mx-0 md:rounded-xl md:border">
+      <div className="flex justify-between gap-3">
+        <strong className="font-medium">{done} of {total} {word}</strong>
+        <span className="text-muted">Step {step + 1} of 4: {STEPS[step]}</span>
+      </div>
+      <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-brand-pale">
+        <div className="h-full rounded-full bg-marker" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+      </div>
+    </div>
+  );
+}
+
+interface Row { key: string; done: boolean; node: ReactNode }
+
+/** Everything in one cupboard. Finished cupboards fold themselves away. */
+function PlaceGroup({ crumb, rows, doneWord, bulk }: { crumb: string; rows: Row[]; doneWord: string; bulk?: ReactNode }) {
+  const done = rows.filter((r) => r.done).length;
+  const all = done === rows.length;
+  const parts = crumb.split(" → ");
+  const name = parts.pop();
+  return (
+    <details open={!all} className="group min-w-0">
+      <summary className={`flex min-h-12 cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden ${all ? "rounded-xl border border-line bg-panel px-4 group-open:rounded-b-none" : ""}`}>
+        <Icon name={all ? "tick" : "pin"} className={`h-5 w-5 ${all ? "text-ok" : "text-brand"}`} />
+        <h2 className="min-w-0 flex-1 py-1.5 font-medium">
+          {parts.length > 0 && <span className="block text-xs font-normal text-muted">{parts.join(" → ")}<span className="sr-only"> → </span></span>}
+          {name}
+        </h2>
+        <span className="whitespace-nowrap text-sm text-muted">{all ? `${rows.length > 1 ? "All " : ""}${rows.length} ${doneWord}` : `${done} of ${rows.length}`}</span>
+        <Icon name="chevron" className="h-4 w-4 text-muted transition-transform group-open:rotate-90" />
+      </summary>
+      <div className={`overflow-hidden border border-line bg-panel ${all ? "rounded-b-xl border-t-0" : "rounded-xl"}`}>
+        <ul className="divide-y divide-line">{rows.map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}</ul>
+        {bulk && <div className="border-t border-line px-3 pb-3">{bulk}</div>}
+      </div>
+    </details>
+  );
+}
+
+/** Name and instruction, with anything less common tucked behind a tap on the name. */
+function Item({ line, take, badges, more }: { line: OpLine; take: ReactNode; badges?: ReactNode; more?: ReactNode }) {
+  const text = (
+    <span className="block min-w-0 flex-1">
+      <span className="block font-medium">{line.name}{line.asset_code && <span className="font-normal text-muted"> {line.asset_code}</span>}</span>
+      <span className="block text-sm text-muted">{take}</span>
+      {line.handling_instructions && <span className="block text-sm text-warn">▲ {line.handling_instructions}</span>}
+      {badges && <span className="mt-1 flex flex-wrap gap-1.5">{badges}</span>}
+    </span>
+  );
+  if (!more) return text;
+  return (
+    <details className="group/item">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+        {text}
+        <Icon name="chevron" className="h-4 w-4 text-muted transition-transform group-open/item:rotate-90" />
+        <span className="sr-only">More choices</span>
+      </summary>
+      <div className="grid gap-4 border-t border-line pb-2 pt-3 mt-2">{more}</div>
+    </details>
+  );
+}
+
+const More = ({ title, children }: { title: string; children: ReactNode }) => (
+  <details className="group/more">
+    <summary className="flex min-h-11 cursor-pointer items-center font-medium underline">{title}</summary>
+    <div className="pt-2">{children}</div>
+  </details>
+);
+
+const lastPart = (crumb: string) => crumb.split(" → ").pop();
+const formCls = "grid gap-3";
+const secondary = "btn btn-secondary";
+const out = (l: OpLine) => l.qty_dispatched - l.qty_returned - l.qty_consumed - l.qty_missing;
+const waiting = (l: OpLine) => l.qty_returned - l.qty_put_away - l.qty_damaged;
+
+/** Rows collected under the place they belong to, in walking order. */
+function collector() {
+  const groups = new Map<string, { crumb: string; key: string; rows: Row[]; left: BulkItem[] }>();
+  return {
+    add(key: string, crumb: string, row: Row, left?: BulkItem) {
+      const g = groups.get(crumb) ?? { crumb, key, rows: [], left: [] };
+      g.rows.push(row);
+      if (left) g.left.push(left);
+      groups.set(crumb, g);
+    },
+    sorted: () => [...groups.values()].sort((a, b) => a.key.localeCompare(b.key)),
+  };
+}
+
+interface BulkItem { id: string; from?: string; quantity?: number }
+
+function BulkForm({ eventId, kind, items, label, pending, primary = false, children }: { eventId: string; kind: "pick" | "dispatch" | "return"; items: BulkItem[]; label: string; pending: string; primary?: boolean; children?: ReactNode }) {
+  return (
+    <ActionForm action={bulkAction} submitLabel={label} pendingLabel={pending} className="grid gap-1" submitClass={`btn ${primary ? "btn-primary" : "btn-secondary"} !whitespace-normal`}>
+      <input type="hidden" name="eventId" value={eventId} /><input type="hidden" name="kind" value={kind} /><input type="hidden" name="idem" value={idem()} />
+      {items.map((i) => (
+        <Fragment key={i.id + i.from}>
+          <input type="hidden" name="allocationId" value={i.id} />
+          {kind === "pick" && <><input type="hidden" name="from" value={i.from ?? ""} /><input type="hidden" name="qty" value={i.quantity ?? ""} /></>}
+        </Fragment>
+      ))}
+      {children}
+    </ActionForm>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -82,139 +206,143 @@ function Counts({ line }: { line: OpLine }) {
 
 export async function PickTab({ e, user, status }: { e: { id: string; status: string }; user: CurrentUser; status: Awaited<ReturnType<typeof requirementStatus>> }) {
   const [lines, locations] = await Promise.all([eventLines(e.id), listLocations(user)]);
-  const canPick = can(user, "ops.pick") && !["closed", "cancelled"].includes(e.status);
-  const canDispatch = can(user, "ops.dispatch") && !["closed", "cancelled"].includes(e.status);
+  const live = !["closed", "cancelled"].includes(e.status);
+  const canPick = can(user, "ops.pick") && live;
+  const canDispatch = can(user, "ops.dispatch") && live;
   const canUnpick = can(user, "ops.pick") && e.status !== "closed";
-  const canReport = can(user, "issues.report") && !["closed", "cancelled"].includes(e.status);
+  const canReport = can(user, "issues.report") && live;
   const staging = locations.filter((l) => ["prep_area", "container", "vehicle", "area"].includes(l.type));
-  const toPick = lines.filter((l) => l.status !== "released" && l.qty_picked < l.quantity);
   const toSend = lines.filter((l) => l.qty_picked > l.qty_dispatched);
   const shortages = status.filter((s) => s.shortage > 0);
-
-  // Group by where to pick from (route order); assets by their current place.
-  const groups = new Map<string, { crumb: string; key: string; rows: ReactNode[] }>();
-  const add = (key: string, crumb: string, node: ReactNode) => {
-    const g = groups.get(crumb) ?? { crumb, key, rows: [] };
-    g.rows.push(node);
-    groups.set(crumb, g);
-  };
+  const groups = collector();
 
   for (const l of lines) {
-    const remaining = l.quantity - l.qty_picked;
-    const pickedNotSent = l.qty_picked - l.qty_dispatched;
-    const actions = (
-      <div className="flex flex-col gap-1.5 items-start no-print">
-        {canPick && remaining > 0 && (
-          <ActionForm action={pickAction} submitLabel={l.asset_id ? "Pick" : "Pick"} pendingLabel="…" inline submitClass={small}>
-            <Hidden eventId={e.id} line={l} />
-            <QtyInput line={l} max={remaining} label={`Quantity of ${l.name} to pick`} />
-            {!l.asset_id && l.sources.length > 1 && (
-              <select name="fromLocationId" aria-label="Pick from" className="input !w-auto max-w-48 !min-h-8 !py-1 text-xs">
-                {l.sources.map((s) => <option key={s.location_id} value={s.location_id}>{s.crumb} ({fmtQty(s.quantity)})</option>)}
-              </select>
-            )}
-            {!l.asset_id && l.sources.length === 1 && <input type="hidden" name="fromLocationId" value={l.sources[0].location_id} />}
-            <LocationSelect name="toLocationId" locations={staging} label="Stage it at" blank="leave where it is" />
-          </ActionForm>
-        )}
-        {canDispatch && pickedNotSent > 0 && (
-          <ActionForm action={dispatchAction} submitLabel="Dispatch" pendingLabel="…" inline submitClass={small}>
-            <Hidden eventId={e.id} line={l} /><QtyInput line={l} max={pickedNotSent} label={`Quantity of ${l.name} to dispatch`} />
-          </ActionForm>
-        )}
-        {canUnpick && pickedNotSent > 0 && (
-          <ActionForm action={unpickAction} submitLabel="Put back" pendingLabel="…" inline submitClass={small}>
-            <Hidden eventId={e.id} line={l} /><QtyInput line={l} max={pickedNotSent} label={`Quantity of ${l.name} to put back`} />
-          </ActionForm>
-        )}
-        {canReport && remaining > 0 && l.status !== "released" && (
-          <details className="text-xs">
-            <summary className="cursor-pointer underline">Problem?</summary>
-            <ActionForm action={pickProblemAction} submitLabel="Report and take out of service" pendingLabel="…" className="grid gap-1.5 mt-1.5" submitClass={small}>
-              <Hidden eventId={e.id} line={l} />
-              <select name="kind" aria-label="What's wrong" className="input !w-auto !min-h-8 !py-1 text-xs">
-                <option value="missing">Can&apos;t find it</option><option value="damaged">Damaged</option><option value="faulty">Faulty</option>
-                <option value="incomplete">Incomplete</option><option value="unsafe">Unsafe</option>
-              </select>
-              <QtyInput line={l} max={remaining} label={`How many ${l.name} have the problem`} />
-              {!l.asset_id && l.sources.length > 1 && (
-                <select name="fromLocationId" aria-label="Where" className="input !w-auto max-w-48 !min-h-8 !py-1 text-xs">
-                  {l.sources.map((s) => <option key={s.location_id} value={s.location_id}>{s.crumb}</option>)}
-                </select>
-              )}
-              {!l.asset_id && l.sources.length === 1 && <input type="hidden" name="fromLocationId" value={l.sources[0].location_id} />}
-              <input name="description" required placeholder="What's wrong" aria-label="Describe the problem" className="input !min-h-8 !py-1 text-xs" />
-            </ActionForm>
-          </details>
-        )}
-      </div>
+    const left = l.quantity - l.qty_picked;
+    const unsent = l.qty_picked - l.qty_dispatched;
+    const some = l.qty_picked > 0 && left > 0 ? `, ${fmtQty(l.qty_picked)} already picked` : "";
+    const badges = l.qty_dispatched >= l.quantity ? <Badge tone="info">Sent</Badge> : l.qty_dispatched > 0 ? <Badge tone="info">{fmtQty(l.qty_dispatched)} sent</Badge> : null;
+
+    const partSend = canDispatch && unsent > 0 && (
+      <ActionForm action={dispatchAction} submitLabel="Send out just this" pendingLabel="Sending…" className={formCls} submitClass={secondary}>
+        <Hidden eventId={e.id} line={l} /><Qty line={l} max={unsent} />
+      </ActionForm>
     );
-    const row = (crumb: string, qty: number | null) => (
-      <tr key={l.id + crumb}>
-        <td className="w-6"><span className="checkbox-box" aria-hidden /></td>
-        <td>
-          <div className="font-medium">{l.name}{l.asset_code && <span className="font-mono text-xs"> · {l.asset_code}</span>}</div>
-          <div className="text-xs text-muted">{l.code}{crumb !== l.pool_crumb && ` · home: ${l.pool_crumb}`}</div>
-          {l.handling_instructions && <div className="text-xs text-warn">▲ {l.handling_instructions}</div>}
-        </td>
-        <td className="num">{qty === null ? "—" : fmtQty(qty, l.unit)}</td>
-        <td className="text-sm"><Counts line={l} />{l.qty_dispatched >= l.quantity && <> <Badge tone="ok">Sent</Badge></>}
-          {l.qty_picked >= l.quantity && l.qty_dispatched < l.quantity && <> <Badge tone="info">Picked</Badge></>}</td>
-        <td>{actions}</td>
-      </tr>
+    const partUnpick = canUnpick && unsent > 0 && (
+      <ActionForm action={unpickAction} submitLabel="Put back" pendingLabel="Putting back…" className={formCls} submitClass={secondary}>
+        <Hidden eventId={e.id} line={l} /><Qty line={l} max={unsent} />
+      </ActionForm>
     );
-    if (l.asset_id) add(l.route_key, l.asset_crumb ?? l.pool_crumb, row(l.asset_crumb ?? l.pool_crumb, 1));
-    else if (remaining <= 0 || l.sources.length === 0) add(l.route_key, l.pool_crumb, row(l.pool_crumb, remaining > 0 ? remaining : null));
-    else {
-      // Split the remaining quantity across the places it is stored, home first.
-      let left = remaining;
-      l.sources.forEach((s, i) => {
-        if (left <= 0) return;
-        const take = Math.min(left, s.quantity);
-        left -= take;
-        add(s.route_key, s.crumb, i === 0 ? row(s.crumb, take) : (
-          <tr key={l.id + s.crumb}><td className="w-6"><span className="checkbox-box" aria-hidden /></td>
-            <td><div className="font-medium">{l.name}</div><div className="text-xs text-warn">Also here (not in home location {l.pool_crumb})</div></td>
-            <td className="num">{fmtQty(take, l.unit)}</td><td colSpan={2} className="text-xs text-muted">Pick using the line above and choose this place.</td></tr>
-        ));
-      });
+    const sendAndBack = <>{partSend && <More title={l.asset_id ? "Send this out now" : "Send some out now"}>{partSend}</More>}
+      {left > 0 && partUnpick && <More title="Put some back">{partUnpick}</More>}</>;
+
+    if (left <= 0) {
+      const crumb = l.asset_id ? l.asset_crumb ?? l.pool_crumb : l.pool_crumb;
+      const undo = canUnpick && l.qty_dispatched === 0;
+      groups.add(l.route_key, crumb, { key: l.id, done: true, node: (
+        <TickRow done label={`${l.name} ${l.asset_code ?? ""} picked`} action={undo ? unpickAction : undefined} fields={{ eventId: e.id, allocationId: l.id, idem: idem() }}>
+          <Item line={l} badges={badges} take={<>{fmtQty(l.quantity, l.unit)} picked{undo && crumb !== l.pool_crumb && `. Unticking puts it back in ${lastPart(l.pool_crumb)}`}</>}
+            more={unsent > 0 && (partSend || (!undo && partUnpick)) ? <>{sendAndBack}{!undo && partUnpick && <More title="Put some back">{partUnpick}</More>}</> : undefined} />
+        </TickRow>
+      ) });
+      continue;
     }
+
+    // What's left to pick, split across the places it is stored, home first.
+    const places: { key: string; crumb: string; from?: string; take: number }[] = [];
+    if (l.asset_id) {
+      if (l.asset_state === "stored") places.push({ key: l.route_key, crumb: l.asset_crumb ?? l.pool_crumb, take: 1 });
+    } else {
+      let need = left;
+      for (const s of l.sources) {
+        if (need <= 0) break;
+        const take = Math.min(need, s.quantity);
+        need -= take;
+        places.push({ key: s.route_key, crumb: s.crumb, from: s.location_id, take });
+      }
+    }
+    if (!places.length) {
+      groups.add(l.route_key, l.asset_crumb ?? l.pool_crumb, { key: l.id, done: false, node: (
+        <TickRow done={false} label={`${l.name} picked`}>
+          <Item line={l} take={`${fmtQty(left, l.unit)} still needed${some}`} badges={<Badge tone="bad">None in store to pick</Badge>} more={unsent > 0 ? sendAndBack : undefined} />
+        </TickRow>
+      ) });
+      continue;
+    }
+    places.forEach((p, i) => {
+      const from = p.from && <input type="hidden" name="fromLocationId" value={p.from} />;
+      const fields: Record<string, string> = { eventId: e.id, allocationId: l.id, idem: idem() };
+      if (p.from) { fields.fromLocationId = p.from; fields.quantity = String(p.take); }
+      groups.add(p.key, p.crumb, { key: `${l.id}-${p.crumb}`, done: false, node: (
+        <TickRow done={false} label={`${l.name} ${l.asset_code ?? ""} picked`} action={canPick ? pickAction : undefined} fields={fields}>
+          <Item line={l} badges={i === 0 ? badges : null}
+            take={<>Take {fmtQty(p.take, l.unit)}{i === 0 && some}{p.crumb !== l.pool_crumb && `. Usually kept in ${lastPart(l.pool_crumb)}`}</>}
+            more={canPick || canReport || unsent > 0 ? <>
+              {canPick && <More title={l.asset_id ? "Move it to a packing area" : "Take a different amount"}>
+                <ActionForm action={pickAction} submitLabel="Pick" pendingLabel="Picking…" className={formCls} submitClass={secondary}>
+                  <Hidden eventId={e.id} line={l} />{from}<Qty line={l} max={p.take} />
+                  <PlaceSelect name="toLocationId" places={staging} label="Put it ready at" blank="Leave it where it is" />
+                </ActionForm>
+              </More>}
+              {canReport && <More title="Report a problem">
+                <ActionForm action={pickProblemAction} submitLabel="Report and take out of service" pendingLabel="Reporting…" className={formCls} submitClass={`${secondary} !whitespace-normal`}>
+                  <Hidden eventId={e.id} line={l} />{from}
+                  <L label="What's wrong"><select name="kind" className="input">
+                    <option value="missing">Can&apos;t find it</option><option value="damaged">Damaged</option><option value="faulty">Faulty</option>
+                    <option value="incomplete">Incomplete</option><option value="unsafe">Unsafe</option>
+                  </select></L>
+                  <Qty line={l} max={p.take} label="How many have the problem" />
+                  <L label="Describe it"><input name="description" required className="input" /></L>
+                </ActionForm>
+              </More>}
+              {i === 0 && sendAndBack}
+            </> : undefined} />
+        </TickRow>
+      ) }, { id: l.id, from: p.from, quantity: p.from ? p.take : undefined });
+    });
   }
-  const sorted = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+
+  const sorted = groups.sorted();
+  const left = sorted.flatMap((g) => g.left);
+  const picked = lines.filter((l) => l.qty_picked >= l.quantity).length;
+  const lineCount = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
+  const send = canDispatch && toSend.length > 0 && (
+    <BulkForm eventId={e.id} kind="dispatch" items={toSend} label={`Send out everything picked (${lineCount(toSend.length)})`} pending="Sending out…" primary={!left.length} />
+  );
 
   return (
-    <div className="grid gap-5">
-      <div className="flex flex-wrap gap-2 items-center no-print">
-        <Link href={`/events/${e.id}/print/pick-list`} className="btn btn-secondary">Print pick list</Link>
-        <Link href={`/events/${e.id}/print/kit-list`} className="btn btn-secondary">Print kit list</Link>
-        {canPick && toPick.length > 0 && (
-          <ActionForm action={bulkAction} submitLabel={`Pick everything left (${toPick.length} lines)`} pendingLabel="Picking…" inline submitClass="btn btn-primary">
-            <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="kind" value="pick" /><input type="hidden" name="idem" value={randomUUID()} />
-            {toPick.map((l) => <input key={l.id} type="hidden" name="allocationId" value={l.id} />)}
-            <LocationSelect name="toLocationId" locations={staging} label="Stage everything at" blank="leave where it is" />
-          </ActionForm>
-        )}
-        {canDispatch && toSend.length > 0 && (
-          <ActionForm action={bulkAction} submitLabel={`Dispatch everything picked (${toSend.length} lines)`} pendingLabel="Dispatching…" inline submitClass="btn btn-primary">
-            <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="kind" value="dispatch" /><input type="hidden" name="idem" value={randomUUID()} />
-            {toSend.map((l) => <input key={l.id} type="hidden" name="allocationId" value={l.id} />)}
-          </ActionForm>
-        )}
-      </div>
+    <div className="grid gap-4">
+      {lines.length > 0 && <Progress done={picked} total={lines.length} word="picked" step={stepOf(lines)} />}
       {shortages.length > 0 && (
         <Panel title="Not reserved (shortages)">
           <p className="text-sm text-muted mb-2">These have no reserved stock, so they are not on the pick list. Reserve them on the Kit List tab.</p>
           <ul className="text-sm">{shortages.map((s) => <li key={s.productId}><Badge tone="bad">Short {fmtQty(s.shortage)}</Badge> {s.productName}</li>)}</ul>
         </Panel>
       )}
-      {sorted.length ? sorted.map((g) => (
-        <Panel key={g.crumb} title={g.crumb}>
-          <div className="overflow-x-auto -m-4"><table className="tbl">
-            <thead><tr><th></th><th>Item</th><th className="num">To pick</th><th>Progress</th><th className="no-print">Do</th></tr></thead>
-            <tbody>{g.rows}</tbody>
-          </table></div>
+      {!left.length && send && <Panel title="All picked"><p className="mb-1">When the kit leaves, record it here.</p>{send}</Panel>}
+      {sorted.length ? (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {sorted.map((g) => (
+            <PlaceGroup key={g.crumb} crumb={g.crumb} rows={g.rows} doneWord="picked"
+              bulk={canPick && g.left.length > 1 ? <BulkForm eventId={e.id} kind="pick" items={g.left} label="Pick all in this place" pending="Picking…" /> : undefined} />
+          ))}
+        </div>
+      ) : <Panel><Empty>Nothing is reserved yet. Reserve equipment on the Kit List tab first.</Empty></Panel>}
+      {left.length > 0 && (canPick || send) && (
+        <Panel title="All at once">
+          <div className="grid gap-5 sm:grid-cols-2">
+            {canPick && (
+              <BulkForm eventId={e.id} kind="pick" items={left} label={`Pick everything left (${lineCount(new Set(left.map((i) => i.id)).size)})`} pending="Picking…">
+                <PlaceSelect name="toLocationId" places={staging} label="Put it all ready at" blank="Leave it where it is" />
+              </BulkForm>
+            )}
+            {send && <div className="self-end">{send}</div>}
+          </div>
         </Panel>
-      )) : <Panel><Empty>Nothing is reserved yet. Reserve equipment on the Kit List tab first.</Empty></Panel>}
+      )}
+      <div className="flex flex-wrap gap-2 no-print">
+        <Link href={`/events/${e.id}/print/pick-list`} className="btn btn-secondary">Print pick list</Link>
+        <Link href={`/events/${e.id}/print/kit-list`} className="btn btn-secondary">Print kit list</Link>
+      </div>
     </div>
   );
 }
@@ -227,96 +355,118 @@ export async function ReturnsTab({ e, user }: { e: { id: string; status: string;
   const [lines, locations, rec] = await Promise.all([eventLines(e.id), listLocations(user), reconciliation(sql, user, e.id)]);
   const canReturn = can(user, "ops.return") && e.status !== "closed";
   const canPut = can(user, "ops.putaway") && e.status !== "closed";
-  const out = (l: OpLine) => l.qty_dispatched - l.qty_returned - l.qty_consumed - l.qty_missing;
-  const waiting = (l: OpLine) => l.qty_returned - l.qty_put_away - l.qty_damaged;
-  const outstanding = lines.filter((l) => out(l) > 0);
+  const sent = lines.filter((l) => l.qty_dispatched > 0);
+  const outstanding = sent.filter((l) => out(l) > 0);
   const toPutAway = lines.filter((l) => waiting(l) > 0);
   const missing = lines.filter((l) => l.qty_missing > 0);
   const t = rec.totals;
+  const groups = collector();
 
+  for (const l of sent) {
+    const n = out(l);
+    const done = n <= 0;
+    const badges = <>
+      {l.qty_missing > 0 && <Badge tone="bad">{fmtQty(l.qty_missing)} missing</Badge>}
+      {l.qty_damaged > 0 && <Badge tone="warn">{fmtQty(l.qty_damaged)} damaged or faulty</Badge>}
+      {l.qty_consumed > 0 && <Badge tone="off">{fmtQty(l.qty_consumed)} used up</Badge>}
+      {waiting(l) > 0 && <Badge tone="warn">{fmtQty(waiting(l))} to put away</Badge>}
+    </>;
+    groups.add(l.route_key, l.pool_crumb, { key: l.id, done, node: (
+      <TickRow done={done && l.qty_missing === 0} label={done ? `${l.name} ${l.asset_code ?? ""} dealt with` : `${l.name} ${l.asset_code ?? ""} back on its shelf`}
+        action={!done && canReturn ? returnAction : undefined} fields={{ eventId: e.id, allocationId: l.id, idem: idem(), condition: "good", putAway: "on" }}>
+        <Item line={l} badges={badges} take={done ? `${l.qty_returned > 0 ? fmtQty(l.qty_returned, l.unit) : "None"} came back` : <>{fmtQty(n, l.unit)} to come back{l.qty_returned > 0 && `, ${fmtQty(l.qty_returned)} already here`}</>}
+          more={!done && canReturn ? <>
+            <More title={l.asset_id ? "Damaged, or not going on its shelf yet" : "Some of them, damaged, or not going on the shelf yet"}>
+              <ActionForm action={returnAction} submitLabel="Record return" pendingLabel="Recording…" className={formCls} submitClass={secondary}>
+                <Hidden eventId={e.id} line={l} /><Qty line={l} max={n} label="How many came back" />
+                <L label="Condition"><select name="condition" className="input" defaultValue="good">
+                  <option value="good">Good</option><option value="damaged">Damaged</option><option value="faulty">Faulty</option><option value="incomplete">Incomplete</option>
+                </select></L>
+                <L label="What's wrong (if not good)"><input name="note" className="input" /></L>
+                <PlaceSelect name="toLocationId" places={locations} defaultValue={l.pool_location_id} label="Where it is now" />
+                <label className="flex min-h-11 items-center gap-2.5 text-sm"><input type="checkbox" name="putAway" defaultChecked className="h-5 w-5" /> It&apos;s back on its own shelf</label>
+              </ActionForm>
+            </More>
+            {l.tracking_type === "consumable" && <More title="Used up">
+              <ActionForm action={consumeAction} submitLabel="Record as used" pendingLabel="Recording…" className={formCls} submitClass={secondary}>
+                <Hidden eventId={e.id} line={l} /><Qty line={l} max={n} label="How many were used" />
+              </ActionForm>
+            </More>}
+            <More title="It's missing">
+              <ActionForm action={missingAction} submitLabel="Mark missing" pendingLabel="Recording…" className={formCls} submitClass="btn btn-danger">
+                <Hidden eventId={e.id} line={l} /><Qty line={l} max={n} label="How many are missing" />
+                <L label="Last seen where, or with whom"><input name="note" required className="input" /></L>
+              </ActionForm>
+            </More>
+          </> : undefined} />
+      </TickRow>
+    ) }, done ? undefined : { id: l.id });
+  }
+
+  const away = collector();
+  for (const l of toPutAway) away.add(l.route_key, l.pool_crumb, { key: l.id, done: false, node: (
+    <TickRow done={false} label={`${l.name} ${l.asset_code ?? ""} put away`} action={canPut ? putAwayAction : undefined}
+      fields={{ eventId: e.id, allocationId: l.id, idem: idem(), toLocationId: l.pool_location_id }}>
+      <Item line={l} take={`${fmtQty(waiting(l), l.unit)} to put away`} more={canPut ? (
+        <More title="Put it somewhere else">
+          <ActionForm action={putAwayAction} submitLabel="Put away" pendingLabel="Recording…" className={formCls} submitClass={secondary}>
+            <Hidden eventId={e.id} line={l} /><Qty line={l} max={waiting(l)} />
+            <PlaceSelect name="toLocationId" places={locations} defaultValue={l.pool_location_id} label="Where it's going" />
+            <p className="text-sm text-muted">Anywhere other than its home is recorded, and flagged as &ldquo;not in home location&rdquo;.</p>
+          </ActionForm>
+        </More>
+      ) : undefined} />
+    </TickRow>
+  ) });
+
+  const sorted = groups.sorted();
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-3 grid-cols-2 sm:grid-cols-5">
-        {[["Still out", t.outstanding, t.outstanding ? "bad" : "ok"], ["Awaiting put-away", t.awaitingPutAway, t.awaitingPutAway ? "warn" : "ok"],
-          ["Picked, not sent", t.pickedNotSent, t.pickedNotSent ? "warn" : "ok"], ["Missing", t.missing, t.missing ? "bad" : "ok"], ["Damaged / faulty", t.damaged, t.damaged ? "warn" : "ok"]]
-          .map(([k, v, tone]) => (
-            <div key={k as string} className="bg-panel border border-line rounded-lg p-3"><div className="text-xs text-muted">{k}</div>
-              <div className={`text-lg font-semibold ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : ""}`}>{fmtQty(v as number)}</div></div>
-          ))}
-      </div>
+    <div className="grid gap-4">
+      {sent.length > 0 && <Progress done={sent.length - outstanding.length} total={sent.length} word="dealt with" step={stepOf(lines)} />}
+      {t.pickedNotSent > 0 && (
+        <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">▲ {fmtQty(t.pickedNotSent)} picked but not sent out. <Link href={`/events/${e.id}?tab=pick`} className="underline">Send out or put back</Link></p>
+      )}
+      {sorted.length ? (
+        <>
+          {canReturn && outstanding.length > 0 && <p className="text-sm text-muted">Tick each item once it&apos;s back on its shelf in good order. A return can&apos;t be unticked. Tap its name if it&apos;s damaged, missing or going somewhere else.</p>}
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            {sorted.map((g) => (
+              <PlaceGroup key={g.crumb} crumb={g.crumb} rows={g.rows} doneWord="dealt with"
+                bulk={canReturn && g.left.length > 1 ? <BulkForm eventId={e.id} kind="return" items={g.left} label="Everything here is back and in good order" pending="Recording…" /> : undefined} />
+            ))}
+          </div>
+        </>
+      ) : <Panel><Empty>Nothing has been sent out yet, so there is nothing to bring back.</Empty></Panel>}
 
-      <Panel title={`Still out (${outstanding.length})`} actions={canReturn && outstanding.length > 1 ? (
-        <ActionForm action={bulkAction} submitLabel="All back, good, on their shelves" pendingLabel="Recording…" inline submitClass={small}>
-          <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="kind" value="return" /><input type="hidden" name="idem" value={randomUUID()} />
-          {outstanding.map((l) => <input key={l.id} type="hidden" name="allocationId" value={l.id} />)}
-        </ActionForm>) : null}>
-        {outstanding.length ? (
-          <ul className="divide-y divide-line -my-2">{outstanding.map((l) => (
-            <li key={l.id} className="py-3 grid gap-2 lg:grid-cols-[1fr_2fr]">
-              <div>
-                <div className="font-medium">{l.name}{l.asset_code && <span className="font-mono text-xs"> · {l.asset_code}</span>}</div>
-                <div className="text-xs text-muted">{fmtQty(out(l), l.unit)} out · home {l.pool_crumb}</div>
-              </div>
-              {canReturn && (
-                <div className="grid gap-1.5">
-                  <ActionForm action={returnAction} submitLabel="Record return" pendingLabel="…" inline submitClass={small}>
-                    <Hidden eventId={e.id} line={l} /><QtyInput line={l} max={out(l)} label={`Quantity of ${l.name} returned`} />
-                    <select name="condition" aria-label="Condition" className="input !w-auto !min-h-8 !py-1 text-xs" defaultValue="good">
-                      <option value="good">Good</option><option value="damaged">Damaged</option><option value="faulty">Faulty</option><option value="incomplete">Incomplete</option>
-                    </select>
-                    <LocationSelect name="toLocationId" locations={locations} defaultValue={l.pool_location_id} label="Received at" />
-                    <label className="text-xs inline-flex gap-1 items-center"><input type="checkbox" name="putAway" defaultChecked /> back on its home shelf now</label>
-                    <input name="note" placeholder="What's wrong? (if not good)" aria-label="Problem note" className="input !w-48 !min-h-8 !py-1 text-xs" />
-                  </ActionForm>
-                  <div className="flex flex-wrap gap-2">
-                    {l.tracking_type === "consumable" && (
-                      <ActionForm action={consumeAction} submitLabel="Used up" pendingLabel="…" inline submitClass={small}>
-                        <Hidden eventId={e.id} line={l} /><QtyInput line={l} max={out(l)} label={`Quantity of ${l.name} used`} />
-                      </ActionForm>
-                    )}
-                    <ActionForm action={missingAction} submitLabel="Mark missing" pendingLabel="…" inline submitClass={`${small} !text-bad`}>
-                      <Hidden eventId={e.id} line={l} /><QtyInput line={l} max={out(l)} label={`Quantity of ${l.name} missing`} />
-                      <input name="note" required placeholder="Last seen where / with whom" aria-label="Missing note" className="input !w-48 !min-h-8 !py-1 text-xs" />
-                    </ActionForm>
-                  </div>
-                </div>
-              )}
-            </li>
-          ))}</ul>
-        ) : <Empty>Nothing is out.</Empty>}
-      </Panel>
-
-      <Panel title={`Awaiting put-away (${toPutAway.length})`}>
-        {toPutAway.length ? (
-          <ul className="divide-y divide-line -my-2">{toPutAway.map((l) => (
-            <li key={l.id} className="py-2 flex flex-wrap gap-3 items-center justify-between">
-              <div><div className="font-medium">{l.name}{l.asset_code && <span className="font-mono text-xs"> · {l.asset_code}</span>}</div>
-                <div className="text-xs text-muted">{fmtQty(waiting(l), l.unit)} to put away · home {l.pool_crumb}</div></div>
-              {canPut && (
-                <ActionForm action={putAwayAction} submitLabel="Put away" pendingLabel="…" inline submitClass={small}>
-                  <Hidden eventId={e.id} line={l} /><QtyInput line={l} max={waiting(l)} label={`Quantity of ${l.name} to put away`} />
-                  <LocationSelect name="toLocationId" locations={locations} defaultValue={l.pool_location_id} label="Put away at" />
-                </ActionForm>
-              )}
-            </li>
-          ))}</ul>
-        ) : <Empty>Nothing waiting.</Empty>}
-        <p className="text-xs text-muted mt-2">Putting something anywhere other than its home records where it really is and flags it as &ldquo;not in home location&rdquo;.</p>
-      </Panel>
+      {toPutAway.length > 0 && (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-medium">Waiting to be put away</h2>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            {away.sorted().map((g) => <PlaceGroup key={g.crumb} crumb={g.crumb} rows={g.rows} doneWord="put away" />)}
+          </div>
+        </section>
+      )}
 
       {missing.length > 0 && (
         <Panel title="Missing">
           <ul className="divide-y divide-line -my-2">{missing.map((l) => (
-            <li key={l.id} className="py-2 flex flex-wrap gap-3 items-center justify-between">
-              <div><span className="font-medium">{l.name}</span> <Badge tone="bad">{fmtQty(l.qty_missing)} missing</Badge></div>
-              {canReturn && (
-                <ActionForm action={foundAction} submitLabel="Found it" pendingLabel="…" inline submitClass={small}>
-                  <Hidden eventId={e.id} line={l} /><QtyInput line={l} max={l.qty_missing} label={`Quantity of ${l.name} found`} />
-                  <LocationSelect name="toLocationId" locations={locations} defaultValue={l.pool_location_id} label="Found at" />
-                </ActionForm>
-              )}
+            <li key={l.id} className="py-3">
+              <Item line={l} take={`${fmtQty(l.qty_missing, l.unit)} missing`} more={canReturn ? (
+                <More title="Found it">
+                  <ActionForm action={foundAction} submitLabel="Record as found" pendingLabel="Recording…" className={formCls} submitClass={secondary}>
+                    <Hidden eventId={e.id} line={l} /><Qty line={l} max={l.qty_missing} label="How many turned up" />
+                    <PlaceSelect name="toLocationId" places={locations} defaultValue={l.pool_location_id} label="Where it is now" />
+                  </ActionForm>
+                </More>
+              ) : undefined} />
             </li>
           ))}</ul>
+        </Panel>
+      )}
+
+      {canReturn && outstanding.length > 1 && sorted.length > 1 && (
+        <Panel title="All at once">
+          <BulkForm eventId={e.id} kind="return" items={outstanding} label="All back, good, on their shelves" pending="Recording…" />
         </Panel>
       )}
 

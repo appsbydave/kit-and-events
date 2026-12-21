@@ -54,20 +54,25 @@ export async function foundAction(_p: ActionResult | null, fd: FormData) {
   return op("ops.return", fd, (u) => found(u, { ...common(fd), quantity: qty(fd), toLocationId: str(fd, "toLocationId") }), (q) => `${q} found, awaiting put-away`);
 }
 
-/** Do one action for every listed line (e.g. "Pick everything"), each with its own idempotency key. */
+/**
+ * Do one action for every listed line (e.g. "Pick everything"), each with its own idempotency key.
+ * Picking also sends `from` and `qty`, one per line and in the same order, so stock kept away from home is taken from where it is.
+ */
 export async function bulkAction(_p: ActionResult | null, fd: FormData) {
   const kind = String(fd.get("kind"));
   const perm: Permission = kind === "pick" ? "ops.pick" : kind === "dispatch" ? "ops.dispatch" : "ops.return";
   return runAction(async () => {
     const u = await requirePermission(perm);
     const ids = fd.getAll("allocationId").map(String);
+    const from = fd.getAll("from").map(String);
+    const qtys = fd.getAll("qty").map(String);
     const base = str(fd, "idem") ?? randomUUID();
     let ok = 0;
     const failed: string[] = [];
-    for (const id of ids) {
+    for (const [i, id] of ids.entries()) {
       try {
-        const input = { allocationId: id, idempotencyKey: `${base}:${id}` };
-        if (kind === "pick") await pick(u, { ...input, toLocationId: str(fd, "toLocationId") });
+        const input = { allocationId: id, idempotencyKey: `${base}:${id}${from[i] ? `:${from[i]}` : ""}` };
+        if (kind === "pick") await pick(u, { ...input, fromLocationId: from[i] || null, quantity: qtys[i] ? Number(qtys[i]) : undefined, toLocationId: str(fd, "toLocationId") });
         else if (kind === "dispatch") await dispatch(u, input);
         else if (kind === "return") await receiveReturn(u, { ...input, putAway: true });
         ok++;
@@ -76,6 +81,7 @@ export async function bulkAction(_p: ActionResult | null, fd: FormData) {
       }
     }
     revalidatePath(`/events/${fd.get("eventId")}`);
+    revalidatePath("/operations");
     if (failed.length) throw new DomainError(`${ok} done, ${failed.length} not done: ${failed[0]}`);
     return { message: `${ok} line${ok === 1 ? "" : "s"} done` };
   });

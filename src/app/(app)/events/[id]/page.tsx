@@ -41,15 +41,17 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
   const totals = status.reduce((a, s) => ({ req: a.req + s.required, alloc: a.alloc + Math.min(s.allocated, s.required), short: a.short + s.shortage }), { req: 0, alloc: 0, short: 0 });
   const manage = can(user, "events.manage") && !["closed", "cancelled"].includes(e.status);
   const st = EVENT_STATUS[e.status];
+  // Picking and returns happen on a phone in a cupboard: keep the top of the page short there.
+  const busy = tab === "pick" || tab === "returns" ? "max-md:hidden" : "";
 
   return (
     <>
       <PageHeader
         title={e.name}
-        subtitle={<>{e.reference} · {fmtDateTime(e.start_at)} – {fmtDateTime(e.end_at)}{e.venue ? ` · ${e.venue}` : ""}{e.organiser ? ` · Organiser: ${e.organiser}` : ""}</>}
+        subtitle={<span className={busy}>{e.reference} · {fmtDateTime(e.start_at)} – {fmtDateTime(e.end_at)}{e.venue ? ` · ${e.venue}` : ""}{e.organiser ? ` · Organiser: ${e.organiser}` : ""}</span>}
         actions={<Badge tone={st.tone}>{st.label}</Badge>}
       />
-      <div className="flex flex-wrap gap-4 text-sm mb-4">
+      <div className={`flex flex-wrap gap-4 text-sm mb-4 ${busy}`}>
         <span><strong>{fmtQty(totals.req)}</strong> required</span>
         <span><strong>{fmtQty(totals.alloc)}</strong> reserved</span>
         <span className={totals.short ? "text-bad font-semibold" : ""}>{totals.short ? `■ ${fmtQty(totals.short)} short` : "● No shortages"}</span>
