@@ -95,7 +95,7 @@ export const GUIDES: Guide[] = [
 ## First steps
 
 1. Sign in and change the temporary password.
-2. **Settings**: set the organisation name, app name, logo and default turnaround time.
+2. **Settings** (the cog at the top of every page, or **Menu** on a phone): set the organisation name, app name, logo and default turnaround time.
 3. **Settings → Add a user** for each person. Give them a role: Administrator, Event manager, Kit coordinator / storekeeper, Volunteer or Read-only. A role can be limited to one venue. Add several administrators so you're never locked out.
 4. The temporary password is shown once. Pass it on securely. They must change it when they first sign in.
 
