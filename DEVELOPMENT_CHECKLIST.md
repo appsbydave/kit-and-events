@@ -84,6 +84,13 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [ ] Revalidate future reservations when an item is quarantined/written off (flag events at risk)
 - [ ] "At risk" flag on future bookings when stock is overdue/awaiting put-away
 
+## Users and roles (pulled forward from Phase 4 at Dave's request)
+
+- [x] Settings → Users: add users with one or more roles (optionally site-limited), any number of administrators
+- [x] Edit name/email/roles, deactivate/reactivate (sessions ended), admin password reset; last active admin protected
+- [x] Temporary passwords must be changed at first sign-in (My account page); password change signs out other devices
+- [x] Tests: `tests/users.test.ts`, browser check `node tests/e2e/users.mjs`
+
 ## Phase 3: equipment operations (core lifecycle). **Next up.**
 
 - [ ] Kit list document (A4 print)
