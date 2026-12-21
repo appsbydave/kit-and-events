@@ -133,7 +133,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Settings cog at the top of every page (administrators); phone bottom bar has a fifth tab, Menu (`/menu`), listing every screen in groups plus account and sign out
 - [x] One list of screens in `src/components/nav-items.ts` for the sidebar, Menu page and tabs; entries people may not open are hidden
 - [x] Redesign stage 1: St Mungo's brand colours and Lexend (`src/app/globals.css` tokens), line icons (`src/components/Icon.tsx`), dock on a computer, purple top bar on phones, Menu as an icon grid on white; Dashboard is now Home, Operations is now Pick & return
-- [ ] Stage 2: Home led by the next job
+- [x] Stage 2: Home led by the next job (`src/server/services/home.ts`): overdue returns first, then by date; then put-away, events to close and problems; only jobs the person's role allows. Tests: `tests/home.test.ts`
 - [ ] Stage 3: picking and returns on a phone
 - [ ] Stage 4: Inventory, Events and Locations as phone-friendly lists, filters folded away
 - [ ] Stage 5: Settings split into sections (after the Planning Center connection work)

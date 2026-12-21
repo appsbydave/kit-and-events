@@ -13,9 +13,9 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export function Panel({ title, children, actions, className = "" }: { title?: string; children: ReactNode; actions?: ReactNode; className?: string }) {
+export function Panel({ id, title, children, actions, className = "" }: { id?: string; title?: string; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <section className={`min-w-0 bg-panel border border-line rounded-xl ${className}`}>
+    <section id={id} className={`scroll-mt-20 min-w-0 bg-panel border border-line rounded-xl ${className}`}>
       {title && (
         <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-line">
           <h2 className="font-semibold text-[0.95rem]">{title}</h2>
