@@ -91,26 +91,26 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Temporary passwords must be changed at first sign-in (My account page); password change signs out other devices
 - [x] Tests: `tests/users.test.ts`, browser check `node tests/e2e/users.mjs`
 
-## Phase 3: equipment operations (core lifecycle). **Next up.**
+## Phase 3: equipment operations (core lifecycle). **Done (PR #4), except items marked Phase 4.**
 
-- [ ] Kit list document (A4 print)
-- [ ] Pick list generation grouped Site → Building → Room → Cupboard → Shelf → Container (`location_route_key`)
-- [ ] Shortages listed separately on pick list (never invent a location)
-- [ ] Print templates: header (org, logo, event, dates, generated time, revision), repeated headers, checkboxes, no clipping
-- [ ] Digital picking (mobile): per-asset tick, quantity entry, full-qty confirm, partial, can't exceed allocation
-- [ ] Pick → `pick` movement + allocation.qty_picked; un-pick; pick_state (staged/prep area/packed)
-- [ ] Report issue from pick list (missing/damaged) + reallocation
-- [ ] Dispatch checklist; partial dispatch; cannot exceed picked; assets → event custody
-- [ ] Returns tab: dispatched/returned/outstanding/home location; receive to receiving location
-- [ ] Inspection: good → awaiting put-away; damaged/faulty/incomplete → quarantine + issue
-- [ ] "Returned to correct location" one-tap put-away (combined receive+inspect+put-away when at home)
-- [ ] Wrong-location put-away records actual location + relocation task; home unchanged
-- [ ] Consumables: consume on dispatch/return; unused returned; not required back
-- [ ] Mark missing; found later
-- [ ] Reconciliation summary + close event; authorised documented exception
-- [ ] Event status auto-progress hints (never substitute for movements)
-- [ ] Operations workspace (today's prep, to pick, ready to dispatch, due back, awaiting inspection/put-away)
-- [ ] Global returns workspace (by asset tag)
+- [x] Kit list document (A4 print): `/events/[id]/print/kit-list`, grouped by kit, Out/Back tick boxes, reserved asset tags
+- [x] Pick list grouped by location route (`location_route_key`): `/events/[id]/print/pick-list` and the Pick & Dispatch tab
+- [x] Shortages listed separately on pick list (never invent a location); stock not found in store is flagged, not placed
+- [x] Print templates: header (org, event, dates, venue, organiser, printed time and by whom), repeated table headers, tick boxes, sign-off line, `@page A4`. Logo and revision number wait for branding settings (Phase 4)
+- [x] Digital picking: per-asset Pick, quantity entry defaulting to the full remaining quantity, partial picks, cannot exceed the reservation (DB CHECK + service), bulk "Pick everything left"
+- [x] Pick → `pick` movement + allocation.qty_picked; "Put back" (un-pick); optional staging location (prep area, container, vehicle)
+- [ ] Report issue from pick list (missing/damaged) + reallocation → Phase 4 with the Issues module
+- [x] Dispatch: per line and "Dispatch everything picked"; partial dispatch; cannot exceed picked; stock and assets go into event custody
+- [x] Returns tab: still out, awaiting put-away, missing, picked-not-sent, damaged; "All back, good, on their shelves" bulk action
+- [x] Inspection on receipt: good → awaiting put-away (or straight to shelf); damaged/faulty/incomplete → quarantined with a required note
+- [x] One-tap put-away when returned straight to home (combined receive + inspect + put-away)
+- [x] Put-away elsewhere records the real location with a reason; home unchanged; shows on Operations "Stored away from home" (D-014)
+- [x] Consumables: "Used up" (consumable products only); unused returned
+- [x] Mark missing; found later (back into awaiting put-away)
+- [x] Reconciliation summary + close event; closing with anything outstanding needs `events.close_with_exception` and a written note, and releases unpicked reservations
+- [x] Event status moves forward from real movements only (preparing → ready for dispatch → dispatched → returning → reconciliation); never marks anything returned because the event ended
+- [x] Operations workspace `/operations`: to pick (next 7 days), ready to dispatch, out at events (overdue flagged), awaiting put-away, quarantined, stored away from home
+- [ ] Global returns workspace by asset tag scan → Phase 4 with QR/barcode scanning
 
 ## Phase 4: extended operations
 
@@ -150,10 +150,10 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 | 5 Quantity availability | ✅ | "Test 5" + core tests (touching intervals) |
 | 6 Shortages | ✅ | "Tests 2, 3, 6" |
 | 7 Concurrent booking | ✅ | "Test 7" (bulk and asset) |
-| 8–17 Pick → put-away | ⏳ Phase 3 | |
-| 18 Duplicate actions | 🟡 intake idempotency only | "Test 1" block |
-| 19 Reconciliation | ⏳ Phase 3 | |
-| 20 Cancellation | 🟡 before dispatch only | "Test 20/21" |
+| 8–17 Pick → put-away | ✅ | `tests/operations.test.ts` "Tests 8-11", "Tests 12-16", "Test 17"; browser: `tests/e2e/operations.mjs` |
+| 18 Duplicate actions | ✅ | idempotency keys on every operation; "Tests 8-11" double-tap |
+| 19 Reconciliation | ✅ | "Tests 12-16" (close refused without exception, allowed when clean) |
+| 20 Cancellation | ✅ | "Test 20/21" + operations "Test 20" (after dispatch) |
 | 21 Duplication | ✅ | "Test 20/21" |
 | 22 Transfers | ⏳ Phase 4 | |
 | 23 Permissions | 🟡 matrix + page gates; add action-level tests | `tests/permissions.test.ts` |
@@ -162,8 +162,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 
 ## Known limitations / honest notes
 
-- No UI yet for picking, dispatch, returns, issues, reports or settings.
-  Those nav items show a "not built yet" page rather than fake buttons.
+- No UI yet for issues & maintenance or reports. Those nav items show a "not built yet" page rather than fake buttons.
 - `autoAllocate` reserves line by line in separate transactions; a mid-way failure leaves
   earlier lines reserved (correct, never over-booked, but not all-or-nothing).
 - Login throttle is in-memory per server process.

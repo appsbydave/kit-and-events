@@ -12,6 +12,7 @@ import {
   addRequirementAction, autoAllocateAction, cancelEventAction, confirmEventAction, duplicateEventAction,
   releaseAllocationAction, removeRequirementAction, reservePoolAction, updateEventAction,
 } from "../actions";
+import { PickTab, ReturnsTab } from "./ops";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw SQL row; fields documented in db/migrations/0002
 type EventRow = Record<string, any>;
@@ -64,9 +65,10 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
       </nav>
       {tab === "overview" && <Overview e={e} manage={manage} sites={await sql<{ id: string; name: string }[]>`SELECT id, name FROM locations WHERE organisation_id = ${user.organisationId} AND type = 'site' ORDER BY sort_order, name`} />}
       {tab === "kit" && <KitList e={e} user={user} status={status} manage={manage} />}
-      {(tab === "pick" || tab === "returns" || tab === "issues") && (
-        <Panel><p className="text-sm">Not built yet: pick lists, printing, digital picking, dispatch, returns and put-away are Phase 3 in the development checklist.
-          Reservations made on the Kit List tab are already real and will drive the pick list.</p></Panel>
+      {tab === "pick" && <PickTab e={{ id: e.id, status: e.status }} user={user} status={status} />}
+      {tab === "returns" && <ReturnsTab e={{ id: e.id, status: e.status, close_exception: e.close_exception }} user={user} />}
+      {tab === "issues" && (
+        <Panel><p className="text-sm">The issues log (repairs, faults, follow-ups) is Phase 4. Damaged and missing items are already recorded on the Returns tab and in History.</p></Panel>
       )}
       {tab === "history" && <History eventId={id} />}
     </>

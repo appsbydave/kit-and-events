@@ -10,7 +10,7 @@ const NAV: NavItem[] = [
   { href: "/events", label: "Events", icon: "▦" },
   { href: "/inventory", label: "Inventory", icon: "▤" },
   { href: "/kits", label: "Kits & Templates", icon: "◫" },
-  { href: "/operations", label: "Operations", icon: "⇄", soon: true },
+  { href: "/operations", label: "Operations", icon: "⇄" },
   { href: "/locations", label: "Locations", icon: "⌖" },
   { href: "/issues", label: "Issues & Maintenance", icon: "⚠", soon: true },
   { href: "/reports", label: "Reports", icon: "≡", soon: true },
@@ -31,7 +31,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     SELECT app_name, name, is_demo FROM organisations WHERE id = ${user.organisationId}`;
   const roles = [...new Set(user.grants.map((g) => ROLE_LABELS[g.role]))].join(", ");
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
+    <div className="app-shell min-h-screen md:grid md:grid-cols-[15rem_1fr]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:p-2 focus:bg-white">Skip to content</a>
       <aside className="no-print hidden md:flex flex-col bg-[#1b2a3a] text-white px-3 py-4 sticky top-0 h-screen">
         <Link href="/" className="px-3 mb-4 block">

@@ -29,8 +29,14 @@ never added together.
   authorised `home_change` movement.
 - Every other movement changes current location/state only.
 - Put-away is complete only when the item is `stored` **and** current = home.
-- Putting it somewhere else records the actual location; it shows as "Not in home location" and
-  is still at risk for future bookings.
+- Putting it somewhere else records the actual location (with a reason); it shows on Operations →
+  "Stored away from home" and is still at risk for future bookings. For the event's reconciliation it
+  counts as put away (`qty_put_away`), because the event's job is done; the misplacement is now a
+  store-room task, not an event task (D-014).
+- Inspection happens on receipt: the person receiving chooses good / damaged / faulty / incomplete.
+  Good items go to awaiting put-away (or straight to the shelf when received at home); anything else
+  goes to quarantine and needs a note.
+- Printing a kit list or pick list never changes stock, allocations or event status.
 
 ## Allocation counters (per allocation row, enforced by CHECK constraints)
 
