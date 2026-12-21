@@ -131,7 +131,7 @@ async function Overview({ e, manage, sites }: { e: EventRow; manage: boolean; si
 
 async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited<ReturnType<typeof pageUser>>; status: Awaited<ReturnType<typeof requirementStatus>>; manage: boolean }) {
   const period = parseRange(e.period_text);
-  const [lines, allocs, products, kits, templates] = await Promise.all([
+  const [lines, allocs, products, kits, templates, suggestions] = await Promise.all([
     sql`SELECT r.id, r.quantity, r.source, r.source_label, r.application_id, r.is_optional, r.notes, p.name, p.code
         FROM event_requirements r JOIN products p ON p.id = r.product_id WHERE r.event_id = ${e.id} ORDER BY r.created_at, p.name`,
     sql`SELECT a.id, a.product_id, a.quantity, a.status, a.qty_picked, x.asset_code, location_breadcrumb(a.pool_location_id) AS pool
@@ -139,6 +139,13 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
     manage ? sql`SELECT id, name, code FROM products WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY name` : Promise.resolve([]),
     manage ? sql`SELECT id, name FROM kits WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY name` : Promise.resolve([]),
     manage ? sql`SELECT id, name FROM event_templates WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY name` : Promise.resolve([]),
+    // Accessories marked "suggest" or "optional extra" for items on this list that aren't on it yet.
+    manage ? sql`SELECT pa.accessory_id, ap.name AS accessory_name, pa.mode, p.name AS for_name, sum(r.quantity) * pa.quantity AS quantity
+        FROM event_requirements r JOIN product_accessories pa ON pa.product_id = r.product_id
+        JOIN products p ON p.id = r.product_id JOIN products ap ON ap.id = pa.accessory_id
+        WHERE r.event_id = ${e.id} AND pa.mode <> 'auto' AND NOT ap.is_archived
+          AND NOT EXISTS (SELECT 1 FROM event_requirements x WHERE x.event_id = ${e.id} AND x.product_id = pa.accessory_id)
+        GROUP BY pa.accessory_id, ap.name, pa.mode, p.name, pa.quantity ORDER BY pa.mode DESC, ap.name` : Promise.resolve([]),
   ]);
   // Live availability + alternatives for each short line.
   const shortInfo = new Map<string, Awaited<ReturnType<typeof poolAvailability>>>();
@@ -206,6 +213,20 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
           </table></div>
         ) : <Empty>No equipment yet. Add items, kits or a template below.</Empty>}
       </Panel>
+
+      {manage && suggestions.length > 0 && (
+        <Panel title="Suggested accessories">
+          <ul className="text-sm divide-y divide-line">{suggestions.map((x) => (
+            <li key={x.accessory_id + x.for_name} className="py-1.5">
+              <ActionForm action={addRequirementAction} submitLabel={`Add ${fmtQty(x.quantity)}`} pendingLabel="Adding…" inline submitClass="btn btn-secondary !min-h-8 !py-1 !text-xs">
+                <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="kind" value="product" />
+                <input type="hidden" name="ref" value={x.accessory_id} /><input type="hidden" name="quantity" value={Number(x.quantity)} />
+                <input type="hidden" name="notes" value={`Accessory for ${x.for_name}`} />
+                <span>{x.accessory_name} <span className="text-muted">for {x.for_name}</span> {x.mode === "optional" && <Badge tone="off">Optional extra</Badge>}</span>
+              </ActionForm>
+            </li>))}</ul>
+        </Panel>
+      )}
 
       {manage && (
         <Panel title="Add to kit list">

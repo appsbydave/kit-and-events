@@ -11,7 +11,9 @@ import { sql } from "@/server/db";
 import { listCategories } from "@/server/services/catalogue";
 import { listLocations } from "@/server/services/locations";
 import { poolAvailability } from "@/server/services/reservations";
-import { correctionAction, intakeAction, relocateAction, updateProductAction } from "../actions";
+import { correctionAction, intakeAction, relocateAction, removeAccessoryAction, setAccessoryAction, updateProductAction } from "../actions";
+
+const ACCESSORY_LABEL: Record<string, string> = { auto: "Always add", suggest: "Suggest", optional: "Optional extra" };
 
 const MOVEMENT_LABEL: Record<string, string> = {
   intake: "New stock", correction: "Stock correction", relocate: "Moved", home_change: "Home location changed",
@@ -30,7 +32,7 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
   if (!p) notFound();
   const financial = can(user, "catalogue.view_financial");
   const now = new Date();
-  const [pools, assets, balances, bookings, history, locations, cats, kits] = await Promise.all([
+  const [pools, assets, balances, bookings, history, locations, cats, kits, accessories, allProducts] = await Promise.all([
     poolAvailability(sql, user, id, { start: now, end: new Date(now.getTime() + 60_000) }),
     p.tracking_type === "serialised"
       ? sql`SELECT a.*, location_breadcrumb(a.home_location_id) AS home_crumb, location_breadcrumb(a.current_location_id) AS current_crumb, e.name AS event_name
@@ -50,6 +52,11 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
     listLocations(user),
     listCategories(user),
     sql`SELECT DISTINCT k.id, k.name FROM kit_components kc JOIN kits k ON k.id = kc.kit_id WHERE kc.product_id = ${id} ORDER BY k.name`,
+    sql`SELECT pa.accessory_id, pa.quantity, pa.mode, p.name FROM product_accessories pa JOIN products p ON p.id = pa.accessory_id
+        WHERE pa.product_id = ${id} ORDER BY p.name`,
+    can(user, "catalogue.manage")
+      ? sql`SELECT id, name, code FROM products WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY lower(name)`
+      : Promise.resolve([]),
   ]);
   const totalCap = pools.reduce((a, x) => a + x.capacity, 0);
   const totalReady = pools.reduce((a, x) => a + x.readyNow, 0);
@@ -133,7 +140,35 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
         </Panel>
 
         {kits.length > 0 && (
-          <Panel title="Included in kits"><p className="text-sm">{kits.map((k) => k.name).join(", ")}</p></Panel>
+          <Panel title="Included in kits"><p className="text-sm">{kits.map((k, i) => <span key={k.id}>{i > 0 && ", "}<Link href={`/kits/${k.id}`} className="hover:underline">{k.name}</Link></span>)}</p></Panel>
+        )}
+
+        {(accessories.length > 0 || can(user, "catalogue.manage")) && (
+          <Panel title="Accessories">
+            {accessories.length ? (
+              <ul className="text-sm divide-y divide-line mb-3">{accessories.map((a) => (
+                <li key={a.accessory_id} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span><Link href={`/inventory/${a.accessory_id}`} className="hover:underline">{a.name}</Link> ×{fmtQty(a.quantity)}{" "}
+                    <Badge tone={a.mode === "auto" ? "info" : "off"}>{ACCESSORY_LABEL[a.mode]}</Badge></span>
+                  {can(user, "catalogue.manage") && (
+                    <ActionForm action={removeAccessoryAction} submitLabel="Remove" pendingLabel="Removing…" inline submitClass="btn btn-secondary !min-h-8 !py-1 !text-xs">
+                      <input type="hidden" name="productId" value={id} /><input type="hidden" name="accessoryId" value={a.accessory_id} />
+                    </ActionForm>
+                  )}
+                </li>))}</ul>
+            ) : <p className="text-sm text-muted mb-3">No accessories linked.</p>}
+            {can(user, "catalogue.manage") && (
+              <ActionForm action={setAccessoryAction} submitLabel="Link accessory" resetOnSuccess className="grid gap-2 sm:grid-cols-[2fr_6rem_1.5fr] sm:items-end no-print">
+                <input type="hidden" name="productId" value={id} />
+                <Field label="Accessory" name="accessoryId"><select id="accessoryId" name="accessoryId" className="input" required><option value="">Choose…</option>
+                  {allProducts.filter((x) => x.id !== id).map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}</select></Field>
+                <Field label="Qty each" name="accQty"><input id="accQty" name="quantity" type="number" min="0" step="any" defaultValue={1} className="input" required /></Field>
+                <Field label="When added to an event" name="mode"><select id="mode" name="mode" className="input" defaultValue="auto">
+                  {Object.entries(ACCESSORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+              </ActionForm>
+            )}
+            <p className="text-xs text-muted mt-2">&ldquo;Always add&rdquo; accessories are added automatically when this item is added to an event on its own. Kits list their own contents.</p>
+          </Panel>
         )}
 
         {(can(user, "stock.intake") || can(user, "stock.adjust") || can(user, "stock.relocate")) && (

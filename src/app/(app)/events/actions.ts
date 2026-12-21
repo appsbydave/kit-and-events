@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { londonLocalToDate } from "@/lib/format";
 import { runAction, num, str, type ActionResult } from "@/server/action";
 import { can, requirePermission } from "@/server/auth/session";
+import { sql } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import {
   addRequirement, applyKit, applyTemplate, cancelEvent, confirmEvent, createEvent, duplicateEvent, removeRequirement, updateEvent,
@@ -38,7 +39,14 @@ export async function createEventAction(_p: ActionResult | null, fd: FormData) {
   let id: string | undefined;
   const r = await runAction(async () => {
     const u = await requirePermission("events.manage");
+    // Check the template first so a bad choice can't leave a half-made event behind.
+    const templateId = str(fd, "templateId");
+    if (templateId) {
+      const [t] = await sql`SELECT 1 FROM event_templates WHERE id = ${templateId} AND organisation_id = ${u.organisationId} AND NOT is_archived`;
+      if (!t) throw new DomainError("That template is no longer available. Choose another or start without one.");
+    }
     id = await createEvent(u, eventFromForm(fd));
+    if (templateId) await applyTemplate(u, { eventId: id, templateId });
   });
   if (r.ok && id) redirect(`/events/${id}?tab=kit`);
   return r;

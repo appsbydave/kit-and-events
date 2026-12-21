@@ -9,7 +9,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "⌂" },
   { href: "/events", label: "Events", icon: "▦" },
   { href: "/inventory", label: "Inventory", icon: "▤" },
-  { href: "/kits", label: "Kits & Templates", icon: "◫", soon: true },
+  { href: "/kits", label: "Kits & Templates", icon: "◫" },
   { href: "/operations", label: "Operations", icon: "⇄", soon: true },
   { href: "/locations", label: "Locations", icon: "⌖" },
   { href: "/issues", label: "Issues & Maintenance", icon: "⚠", soon: true },
