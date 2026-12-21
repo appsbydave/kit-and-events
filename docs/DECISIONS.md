@@ -20,3 +20,5 @@
 | D-016 | Every quarantine or missing record has an issue that holds the stock (`issues.held_state`); closing the issue is the only way back into service or out of the inventory | One place to see why kit is unavailable and who is fixing it; nothing is released silently |
 | D-017 | A problem found while picking shrinks (or releases) the reservation instead of keeping a reservation on broken stock | The event then shows an honest shortage and the manager can reserve a replacement; the problem stock can't be dispatched |
 | D-018 | Missing kit that left with an event is found through the event (Returns tab), not the issue page; the issue closes automatically | Keeps the event's counters (returned / missing) right |
+| D-019 | CSV import applies valid rows one at a time through the normal services (not one big transaction) after a full re-validation | Every row gets the same audit trail as a manual entry; a late failure is reported per line and never leaves a half-applied row. "Only if no errors" is the default |
+| D-020 | Exported text cells starting with = + - @ are prefixed with ' | Stops spreadsheet formula injection from item names or notes |
