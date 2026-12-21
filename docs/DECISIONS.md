@@ -22,3 +22,5 @@
 | D-018 | Missing kit that left with an event is found through the event (Returns tab), not the issue page; the issue closes automatically | Keeps the event's counters (returned / missing) right |
 | D-019 | CSV import applies valid rows one at a time through the normal services (not one big transaction) after a full re-validation | Every row gets the same audit trail as a manual entry; a late failure is reported per line and never leaves a half-applied row. "Only if no errors" is the default |
 | D-020 | Exported text cells starting with = + - @ are prefixed with ' | Stops spreadsheet formula injection from item names or notes |
+| D-021 | "Dispatched" and "in transit" are one transfer status (`in_transit`) | Once it leaves the source it is moving; a separate click added nothing for a small team |
+| D-022 | A permanent bulk transfer is recorded as two `home_change` lines (leave old pool, join new pool) linked to the transfer | Bulk stock is pooled by home location; the ledger stays balanced and traceable |

@@ -20,7 +20,7 @@ export default async function OperationsPage() {
   const user = await pageUser("events.view");
   const org = user.organisationId;
 
-  const [events, stock] = await Promise.all([
+  const [events, stock, transfers] = await Promise.all([
     sql<EvRow[]>`
       SELECT e.id, e.name, e.reference, e.status, e.start_at, e.end_at, e.return_due, e.prep_start,
         e.start_at < now() + interval '7 days' AS starts_soon, coalesce(e.return_due, e.end_at) < now() AS overdue,
@@ -46,6 +46,8 @@ export default async function OperationsPage() {
       WHERE x.organisation_id = ${org} AND x.retired_at IS NULL
         AND (x.state IN ('awaiting_putaway', 'quarantined') OR (x.state = 'stored' AND x.current_location_id <> x.home_location_id))
       ORDER BY 2, 5 NULLS FIRST`,
+    sql<{ status: string; n: number }[]>`SELECT status::text, count(*)::int AS n FROM transfers
+      WHERE organisation_id = ${org} AND status IN ('planned', 'in_transit', 'received') GROUP BY 1`,
   ]);
 
   const toPick = events.filter((e) => n(e.to_pick) > 0 && e.starts_soon);
@@ -75,6 +77,10 @@ export default async function OperationsPage() {
         <Section title="Quarantined (damaged, faulty or incomplete)" count={quarantined.length}>
           <StockTable rows={quarantined} where="Now at" />
         </Section>
+        <Panel title="Transfers">
+          <p className="text-sm">{["planned", "in_transit", "received"].map((st) => `${transfers.find((t) => t.status === st)?.n ?? 0} ${{ planned: "planned", in_transit: "in transit", received: "awaiting put-away" }[st]}`).join(" · ")}
+            {" "}<Link href="/transfers" className="underline">Open transfers</Link></p>
+        </Panel>
         <Section title="Stored away from home" count={away.length}>
           <StockTable rows={away} where="Now at" />
         </Section>
