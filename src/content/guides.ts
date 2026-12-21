@@ -19,7 +19,7 @@ export const GUIDES: Guide[] = [
 
 ## Picking kit for an event
 
-1. Open **Operations**, or open the event and choose the **Pick & Dispatch** tab.
+1. Open **Pick & return**, or open the event and choose the **Pick & Dispatch** tab.
 2. Each line says what to take and which shelf it lives on. Fetch it, then tap **Picked**.
 3. For tagged items (they have a code like MIC-01), pick the exact one listed, or scan its label.
 4. If something isn't there or is broken, tap **Problem?** on that line and say what's wrong. Don't take a substitute without telling the event manager.
@@ -95,7 +95,7 @@ export const GUIDES: Guide[] = [
 ## First steps
 
 1. Sign in and change the temporary password.
-2. **Settings** (the cog at the top of every page, or **Menu** on a phone): set the organisation name, app name, logo and default turnaround time.
+2. **Settings** (the cog at the top of every page): set the organisation name, app name, logo and default turnaround time.
 3. **Settings → Add a user** for each person. Give them a role: Administrator, Event manager, Kit coordinator / storekeeper, Volunteer or Read-only. A role can be limited to one venue. Add several administrators so you're never locked out.
 4. The temporary password is shown once. Pass it on securely. They must change it when they first sign in.
 

@@ -39,8 +39,8 @@ export default async function EventsPage({ searchParams }: PageProps<"/events">)
     <>
       <PageHeader title="Events" subtitle="Agenda view. Equipment preparation and return times are shown for each event."
         actions={can(user, "events.manage") ? <><LinkButton href="/events/planning-center">Import from Planning Center</LinkButton><LinkButton href="/events/new" variant="primary">Create event</LinkButton></> : null} />
-      <form className="no-print grid gap-2 sm:grid-cols-3 lg:grid-cols-6 mb-4 items-end" role="search">
-        <div className="field lg:col-span-2"><label htmlFor="eq">Search</label><input id="eq" name="q" defaultValue={q ?? ""} className="input" placeholder="Name, reference, venue" /></div>
+      <form className="no-print grid gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 mb-4 items-end" role="search">
+        <div className="field 2xl:col-span-2"><label htmlFor="eq">Search</label><input id="eq" name="q" defaultValue={q ?? ""} className="input" placeholder="Name, reference, venue" /></div>
         <div className="field"><label htmlFor="es">Status</label>
           <select id="es" name="status" defaultValue={status ?? ""} className="input"><option value="">Any</option><option value="overdue">Overdue returns</option>
             {Object.entries(EVENT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>

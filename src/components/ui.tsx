@@ -5,7 +5,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
       <div>
-        <h1 className="text-xl font-semibold">{title}</h1>
+        <h1 className="text-2xl font-medium">{title}</h1>
         {subtitle && <div className="text-sm text-muted mt-0.5">{subtitle}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2 no-print">{actions}</div>}
@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function Panel({ title, children, actions, className = "" }: { title?: string; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <section className={`min-w-0 bg-panel border border-line rounded-lg ${className}`}>
+    <section className={`min-w-0 bg-panel border border-line rounded-xl ${className}`}>
       {title && (
         <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-line">
           <h2 className="font-semibold text-[0.95rem]">{title}</h2>
@@ -40,7 +40,7 @@ const toneIcon: Record<Tone, string> = { ok: "●", warn: "▲", bad: "■", inf
 /** Status label: colour + shape + text, never colour alone. */
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold ${toneCls[tone]}`}>
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${toneCls[tone]}`}>
       <span aria-hidden="true" className="text-[0.6rem]">{toneIcon[tone]}</span>
       {children}
     </span>

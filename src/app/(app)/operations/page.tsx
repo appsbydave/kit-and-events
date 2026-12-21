@@ -5,7 +5,7 @@ import { fmtDateTime, fmtQty } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
 import { sql } from "@/server/db";
 
-export const metadata = { title: "Operations" };
+export const metadata = { title: "Pick & return" };
 
 interface EvRow {
   id: string; name: string; reference: string; status: string; start_at: Date; end_at: Date; return_due: Date | null; prep_start: Date | null;
@@ -59,7 +59,7 @@ export default async function OperationsPage() {
 
   return (
     <>
-      <PageHeader title="Operations" subtitle="What needs doing in the store. Open an event to pick, dispatch, return or put away." />
+      <PageHeader title="Pick &amp; return" subtitle="What needs doing in the store. Open an event to pick, dispatch, return or put away." />
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="To pick (next 7 days)" count={toPick.length}>
           <EventTable rows={toPick} tab="pick" what={(e) => <>{n(e.to_pick)} of {n(e.lines)} lines to pick</>} when={(e) => `Starts ${fmtDateTime(e.start_at)}`} />

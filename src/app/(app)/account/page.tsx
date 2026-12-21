@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, Field } from "@/components/ActionForm";
 import { PageHeader, Panel } from "@/components/ui";
+import { logoutAction } from "@/server/auth/actions";
 import { getCurrentUser } from "@/server/auth/session";
 import { changePasswordAction } from "../settings/actions";
 
@@ -13,7 +14,8 @@ export default async function AccountPage() {
   if (!u) redirect("/login");
   return (
     <>
-      <PageHeader title="My account" subtitle={`${u.displayName} · ${u.email}`} />
+      <PageHeader title="My account" subtitle={`${u.displayName} · ${u.email}`}
+        actions={<form action={logoutAction}><button className="btn btn-secondary">Sign out</button></form>} />
       {u.mustChangePassword && (
         <p className="text-sm bg-warn-bg text-warn rounded p-2 mb-4">You signed in with a temporary password. Please choose your own password to continue.</p>
       )}

@@ -5,7 +5,7 @@ import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
 import { sql } from "@/server/db";
 
-export const metadata = { title: "Dashboard" };
+export const metadata = { title: "Home" };
 
 export default async function Dashboard() {
   const user = await pageUser();
@@ -53,7 +53,7 @@ export default async function Dashboard() {
   return (
     <>
       <PageHeader
-        title="Dashboard"
+        title="Home"
         actions={<>
           {can(user, "events.manage") && <LinkButton href="/events/new" variant="primary">Create event</LinkButton>}
           <LinkButton href="/inventory">Find equipment</LinkButton>
