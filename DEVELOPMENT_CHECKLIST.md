@@ -128,6 +128,12 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [ ] Planning Center automatic daily check (Dave said not wanted for now, 21/12/2026)
 - [ ] Optional email notifications
 
+## Interface and navigation (Dave asked 21/12/2026)
+
+- [x] Settings cog at the top of every page (administrators); phone bottom bar has a fifth tab, Menu (`/menu`), listing every screen in groups plus account and sign out
+- [x] One list of screens in `src/components/nav-items.ts` for the sidebar, Menu page and tabs; entries people may not open are hidden
+- [ ] Redesign: direction to be agreed with Dave first (Ubuntu-inspired look, task-led Home, filters folded away on phones, lists instead of wide tables on phones)
+
 ## Phase 5: testing, refinement, deployment
 
 - [x] Automated tests (Vitest, real Postgres): spec tests 1, 2, 3, 4, 5, 6, 7, 18 (idempotency part), 20 (pre-dispatch), 21, 23 (matrix + page gates)

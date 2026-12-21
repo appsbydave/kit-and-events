@@ -1,33 +1,11 @@
 import Link from "next/link";
-import { MobileTabs, NavLinks, type NavItem } from "@/components/Nav";
+import { MobileTabs, NavLinks } from "@/components/Nav";
+import { TABS, visibleGroups } from "@/components/nav-items";
 import { pageUser } from "@/server/auth/page";
 import { logoutAction } from "@/server/auth/actions";
+import { can } from "@/server/auth/session";
 import { sql } from "@/server/db";
 import { ROLE_LABELS } from "@/server/permissions";
-
-const NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: "⌂" },
-  { href: "/events", label: "Events", icon: "▦" },
-  { href: "/inventory", label: "Inventory", icon: "▤" },
-  { href: "/kits", label: "Kits & Templates", icon: "◫" },
-  { href: "/operations", label: "Operations", icon: "⇄" },
-  { href: "/scan", label: "Scan", icon: "▣" },
-  { href: "/transfers", label: "Transfers", icon: "⇆" },
-  { href: "/stocktakes", label: "Stocktakes", icon: "☑" },
-  { href: "/locations", label: "Locations", icon: "⌖" },
-  { href: "/issues", label: "Issues & Maintenance", icon: "⚠" },
-  { href: "/reports", label: "Reports", icon: "≡" },
-  { href: "/data", label: "Import & export", icon: "⇅" },
-  { href: "/settings", label: "Settings", icon: "⚙" },
-  { href: "/help", label: "Help", icon: "?" },
-];
-
-const TABS: NavItem[] = [
-  { href: "/", label: "Home", icon: "⌂" },
-  { href: "/events", label: "Events", icon: "▦" },
-  { href: "/inventory", label: "Inventory", icon: "▤" },
-  { href: "/scan", label: "Scan", icon: "▣" },
-];
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   // The layout also wraps /account, so it must not bounce users with a temporary password.
@@ -46,7 +24,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <div className="text-xs text-white/60">{org.name}</div>
         </Link>
         <nav aria-label="Main" className="flex-1 overflow-y-auto">
-          <NavLinks items={NAV} />
+          <NavLinks groups={visibleGroups((p) => can(user, p))} />
         </nav>
         <div className="border-t border-white/15 pt-3 px-3 text-xs text-white/70">
           <Link href="/account" className="font-medium text-white hover:underline">{user.displayName}</Link>
@@ -63,9 +41,15 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <label htmlFor="q" className="sr-only">Search equipment, assets, locations and events</label>
             <input id="q" name="q" type="search" placeholder="Search equipment, asset tags, locations, events…" className="input" />
           </form>
-          <form action={logoutAction} className="md:hidden">
-            <button className="text-sm underline">Sign out</button>
-          </form>
+          {can(user, "users.manage") && (
+            <Link href="/settings" className="md:ml-auto inline-flex items-center justify-center gap-2 min-h-11 min-w-11 rounded-md text-sm font-medium hover:bg-canvas md:px-3">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 md:h-5 md:w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M10.3 2.8h3.4l.5 2.7 1.9.8 2.3-1.6 2.4 2.4-1.6 2.3.8 1.9 2.7.5v3.4l-2.7.5-.8 1.9 1.6 2.3-2.4 2.4-2.3-1.6-1.9.8-.5 2.7h-3.4l-.5-2.7-1.9-.8-2.3 1.6-2.4-2.4 1.6-2.3-.8-1.9-2.7-.5v-3.4l2.7-.5.8-1.9-1.6-2.3 2.4-2.4 2.3 1.6 1.9-.8z" transform="translate(1.1 .1) scale(.91)" />
+              </svg>
+              <span className="sr-only md:not-sr-only">Settings</span>
+            </Link>
+          )}
         </header>
         {org.is_demo && (
           <div className="no-print bg-warn-bg text-warn text-sm px-4 py-1.5 border-b border-line">

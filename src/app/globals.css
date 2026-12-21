@@ -25,6 +25,9 @@
 html { color-scheme: light; }
 body { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); }
 
+/* Long web addresses in text wrap instead of making the page wider than a phone. */
+main p a { overflow-wrap: anywhere; }
+
 /* Clear, consistent focus indicator (WCAG 2.2 AA) */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 3px solid #2b7bd3;
