@@ -61,8 +61,9 @@ export default async function SettingsPage() {
           ) : (
             <ActionForm action={connectPlanningCenterAction} submitLabel="Connect Planning Center" pendingLabel="Checking…" className="grid gap-3 md:grid-cols-2">
               <p className="text-sm md:col-span-2">
-                Create a Personal Access Token at <a href="https://api.planningcenteronline.com/oauth/applications" className="underline" target="_blank" rel="noreferrer">api.planningcenteronline.com/oauth/applications</a> while
-                signed in to Planning Center as someone who can see Calendar, then paste its Application ID and secret here. The secret is stored encrypted and never shown again.
+                Go to <a href="https://api.planningcenteronline.com/oauth/applications" className="underline" target="_blank" rel="noreferrer">api.planningcenteronline.com/oauth/applications</a> while
+                signed in to Planning Center as someone who can see Calendar and/or Services. Under <strong>Personal Access Tokens</strong> (not &ldquo;OAuth applications&rdquo;), create a new token,
+                then paste its Application ID and Secret here. The secret is stored encrypted and never shown again.
               </p>
               <Field label="Application ID" name="pcoAppId"><input id="pcoAppId" name="pcoAppId" className="input font-mono" required autoComplete="off" /></Field>
               <Field label="Secret" name="pcoSecret"><input id="pcoSecret" name="pcoSecret" type="password" className="input font-mono" required autoComplete="off" /></Field>

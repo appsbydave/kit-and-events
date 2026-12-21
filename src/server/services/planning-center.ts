@@ -51,13 +51,34 @@ export function decryptSecret(enc: string) {
 
 type Creds = { appId: string; secret: string };
 
+/** Planning Center errors are JSON:API: { errors: [{ title, detail }] }. */
+async function pcoErrorDetail(res: { json(): Promise<unknown> }) {
+  try {
+    const b = (await res.json()) as { errors?: { title?: string; detail?: string }[] };
+    const e = b?.errors?.[0];
+    const t = [e?.title, e?.detail].filter(Boolean).join(": ");
+    return t ? t.slice(0, 200) : null;
+  } catch { return null; }
+}
+
+/** Tokens are plain hex/alphanumeric strings; copying on a phone can add spaces, line breaks or invisible characters. */
+export const cleanToken = (v: string | null | undefined) => (v ?? "").replace(/[\s\u200B-\u200D\uFEFF\u00A0]/g, "");
+
 async function pcoGet(creds: Creds, path: string, f: Fetch) {
   const auth = Buffer.from(`${creds.appId}:${creds.secret}`).toString("base64");
   let res;
   try {
     res = await f(path.startsWith("http") ? path : pcoBase() + path, { headers: { Authorization: `Basic ${auth}`, Accept: "application/json" } });
-  } catch {
+  } catch (e) {
+    console.warn("[planning-center] request failed", path.replace(/\?.*/, ""), String(e));
     throw new DomainError("Couldn't reach Planning Center. Check the internet connection and try again.");
+  }
+  if (!res.ok) {
+    // Log what Planning Center said (status and its error text; never the credentials) so failures can be diagnosed.
+    const detail = await pcoErrorDetail(res);
+    console.warn("[planning-center]", res.status, path.replace(/\?.*/, ""), detail ?? "(no error detail)", `app id length ${creds.appId.length}, secret length ${creds.secret.length}`);
+    if (res.status === 401) throw new DomainError(
+      "Planning Center didn't accept the Application ID and secret" + (detail ? ` (it said: "${detail}")` : "") + ". Make sure they come from the Personal Access Tokens section, not from an OAuth application, and copy both again.");
   }
   if (res.status === 401) throw new DomainError("Planning Center didn't accept the Application ID and secret. Check them, or create a new Personal Access Token.");
   if (res.status === 403) throw new DomainError("This Planning Center token can't see that part of Planning Center. The person who made it needs access to Calendar or Services.", "forbidden");
@@ -194,7 +215,7 @@ async function creds(actor: Actor, sql = rootSql): Promise<Creds> {
 
 /** Check the token against Planning Center, then store it (secret encrypted). */
 export async function connect(actor: Actor, input: { appId: string; secret: string }, f: Fetch = defaultFetch, sql = rootSql) {
-  const appId = input.appId?.trim(), secret = input.secret?.trim();
+  const appId = cleanToken(input.appId), secret = cleanToken(input.secret);
   if (!appId || !secret) throw new DomainError("Enter both the Application ID and the secret.");
   try {
     await pcoGet({ appId, secret }, "/calendar/v2/event_instances?filter=future&per_page=1", f);
