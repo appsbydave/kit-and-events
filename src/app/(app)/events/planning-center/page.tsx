@@ -18,7 +18,7 @@ export default async function PlanningCenterImport({ searchParams }: PageProps<"
   const days = WINDOWS.includes(Number(sp.days)) ? Number(sp.days) : 90;
   const conn = await getConnection(user);
   const header = <PageHeader title="Import from Planning Center"
-    subtitle="Pick upcoming Planning Center Calendar events to bring in as draft events, then build their kit lists as usual. Nothing is imported or changed until you choose." />;
+    subtitle="Pick upcoming Planning Center Calendar events and Services plans to bring in as draft events, then build their kit lists as usual. Nothing is imported or changed until you choose." />;
 
   if (!conn.connected) {
     return (<>{header}<Panel><p className="text-sm">Planning Center isn&apos;t connected yet.{" "}
@@ -26,9 +26,10 @@ export default async function PlanningCenterImport({ searchParams }: PageProps<"
   }
 
   let rows: PreviewRow[] = [];
+  let notes: string[] = [];
   let error: string | null = null;
   try {
-    rows = await previewImport(user, days);
+    ({ rows, notes } = await previewImport(user, days));
   } catch (e) {
     if (!isDomainError(e)) throw e;
     error = e.message;
@@ -45,6 +46,7 @@ export default async function PlanningCenterImport({ searchParams }: PageProps<"
           <select name="days" defaultValue={days} className="input block">{WINDOWS.map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
         <button className="btn btn-secondary" type="submit">Refresh from Planning Center</button>
       </form>
+      {notes.map((n) => <p key={n} className="mb-4 text-sm bg-warn-bg text-warn rounded p-3">{n}</p>)}
       {error && <p role="alert" className="mb-4 text-sm bg-bad-bg text-bad rounded p-3">{error}</p>}
 
       <div className="grid gap-5">
@@ -59,7 +61,7 @@ export default async function PlanningCenterImport({ searchParams }: PageProps<"
                     <li key={r.id} className="py-2">
                       <label className="flex items-start gap-3 cursor-pointer">
                         <input type="checkbox" name="ids" value={r.id} className="mt-1 size-5" />
-                        <span><span className="font-medium">{r.name}</span>{r.approval === "P" && <> <Badge tone="warn">Pending approval</Badge></>}
+                        <span><span className="font-medium">{r.name}</span> <Badge tone="info">{r.source === "services" ? "Services" : "Calendar"}</Badge>{r.approval === "P" && <> <Badge tone="warn">Pending approval</Badge></>}
                           <span className="block text-xs text-muted">{fmtDay(r.startsAt)} {r.allDay ? "all day" : `${fmtDateTime(r.startsAt).slice(11)} to ${fmtDateTime(r.endsAt).slice(11)}`}{r.location ? ` · ${r.location}` : ""}</span></span>
                       </label>
                     </li>

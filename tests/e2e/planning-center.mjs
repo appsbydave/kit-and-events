@@ -16,6 +16,16 @@ const instances = [
 const AUTH = "Basic " + Buffer.from("test-app:test-secret").toString("base64");
 const server = createServer((req, res) => {
   if (req.headers.authorization !== AUTH) { res.writeHead(401); return res.end("{}"); }
+  if (req.url.startsWith("/services/v2/service_types")) {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    if (req.url.includes("/plans")) {
+      const plan = { id: "801", type: "Plan", attributes: { title: "Sunday Morning (PCO test)" }, relationships: { plan_times: { data: [{ id: "pt1", type: "PlanTime" }] } } };
+      const time = { id: "pt1", type: "PlanTime", attributes: { time_type: "service", starts_at: inDays(14, 10), ends_at: inDays(14, 12) } };
+      return res.end(JSON.stringify({ data: /plans\/801/.test(req.url) ? plan : [plan], included: [time], links: {} }));
+    }
+    const st = { id: "61", type: "ServiceType", attributes: { name: "Sunday" } };
+    return res.end(JSON.stringify({ data: /service_types\/61/.test(req.url) ? st : [st] }));
+  }
   const one = /event_instances\/(\d+)/.exec(req.url);
   const list = one ? instances.filter((i) => i.id === one[1]) : instances;
   const data = list.map((i) => ({ id: i.id, type: "EventInstance", attributes: { starts_at: i.starts, ends_at: i.ends, location: i.location, all_day_event: false },
@@ -59,13 +69,14 @@ await page.goto(BASE + "/events/planning-center");
 const names = await page.$$eval("input[name=ids]", (is) => is.map((i) => i.closest("label").textContent));
 console.log("listed:", names.length);
 if (!names.some((n) => n.includes("Carol Service (PCO test)"))) fail("Planning Center events not listed");
-await page.$$eval("input[name=ids]", (is) => is.find((i) => i.closest("label").textContent.includes("Carol Service"))?.click());
+if (!names.some((n) => n.includes("Sunday: Sunday Morning (PCO test)"))) fail("Services plan not listed");
+await page.$$eval("input[name=ids]", (is) => is.filter((i) => /Carol Service|Sunday Morning/.test(i.closest("label").textContent)).forEach((i) => i.click()));
 await page.screenshot({ path: `${out}/pco-import.png`, fullPage: true });
 await click("Import ticked events");
 console.log("import:", await status());
 await page.reload();
 const txt = await page.$eval("main", (m) => m.textContent);
-if (!/Already imported \(1\)/.test(txt)) fail("imported event not shown as imported");
+if (!/Already imported \(2\)/.test(txt)) fail("imported event not shown as imported");
 
 // Change it "in Planning Center", see the warning, apply it.
 instances[0].starts = inDays(10, 17);
