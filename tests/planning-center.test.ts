@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { sql } from "@/server/db";
 import {
-  cleanToken, connect, decryptSecret, disconnect, encryptSecret, getConnection, importEvents, previewImport, updateFromPlanningCenter, type Fetch,
+  cleanToken, connect, decryptSecret, disconnect, encryptSecret, fetchCalendar, getConnection, importEvents, previewImport, updateFromPlanningCenter, type Fetch,
 } from "@/server/services/planning-center";
 import { makeOrg } from "./helpers";
 
@@ -45,6 +45,8 @@ const fake: Fetch = async (url, init) => {
   state.calls.push({ url, auth: init.headers.Authorization });
   const ok = init.headers.Authorization === `Basic ${Buffer.from(`app1:${state.secret}`).toString("base64")}`;
   if (!ok) return { ok: false, status: 401, json: async () => ({}) };
+  if (url.includes("/people/v2/me")) return json({ data: { id: "1", type: "Person", attributes: {} } });
+  if (url.includes("/calendar/") && deny.has("calendar401")) return { ok: false, status: 401, json: async () => ({ errors: [{ title: "Unauthorized" }] }) };
   if ((url.includes("/services/") && deny.has("services")) || (url.includes("/calendar/") && deny.has("calendar"))) return { ok: false, status: 403, json: async () => ({}) };
   if (url.includes("/services/v2/service_types")) {
     const plan = /plans\/(\d+)/.exec(url);
@@ -151,6 +153,19 @@ describe("Planning Center import", () => {
     deny.clear();
   });
 
+  it("connects when the token is valid even if Calendar answers 401, and says which product it can't read", async () => {
+    const other = await makeOrg();
+    deny.add("calendar401");
+    await connect(other.admin, { appId: "app1", secret: state.secret }, fake);
+    expect((await getConnection(other.admin)).connected).toBe(true);
+    const r = await previewImport(other.admin, 800, fake);
+    expect(r.rows.every((x) => x.source === "services")).toBe(true);
+    deny.add("services");
+    const third = await makeOrg();
+    await expect(connect(third.admin, { appId: "app1", secret: state.secret }, fake)).rejects.toThrow(/accepted the token, but it can't read Calendar \(401\) or Services \(403\)/);
+    deny.clear();
+  });
+
   it("cleans pasted tokens and passes on Planning Center's own error text", async () => {
     expect(cleanToken(" ab12 \n cd34\u200B\u00A0")).toBe("ab12cd34");
     const other = await makeOrg();
@@ -166,6 +181,15 @@ describe("Planning Center import", () => {
     // A secret pasted with a trailing line break still connects.
     await connect(other.admin, { appId: " app1 ", secret: "s3cret\n" }, fake);
     expect((await getConnection(other.admin)).connected).toBe(true);
+  });
+
+  it("skips items in a format it doesn't recognise instead of importing bad dates", async () => {
+    const odd: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: [
+      { id: "1", type: "EventInstance", attributes: { starts_at: "2027-01-10T10:00:00Z", ends_at: "2027-01-10T12:00:00Z" }, relationships: {} },
+      { id: "2", type: "EventInstance", attributes: { start_time: "2027-01-11T10:00:00Z" }, relationships: {} },
+    ] }) });
+    const rows = await fetchCalendar({ appId: "a", secret: "b" }, 3650, odd, new Date("2027-01-01T00:00:00Z"));
+    expect(rows.map((r) => r.id)).toEqual(["1"]);
   });
 
   it("disconnecting keeps imported events", async () => {

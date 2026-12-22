@@ -71,7 +71,7 @@ async function pcoGet(creds: Creds, path: string, f: Fetch) {
   const auth = Buffer.from(`${creds.appId}:${creds.secret}`).toString("base64");
   let res;
   try {
-    res = await f(path.startsWith("http") ? path : pcoBase() + path, { headers: { Authorization: `Basic ${auth}`, Accept: "application/json" } });
+    res = await f(path.startsWith("http") ? path : pcoBase() + path, { headers: { Authorization: `Basic ${auth}`, Accept: "application/json", "User-Agent": "KitAndEvents/1.0 (+https://kitlist.appsbydave.com)" } });
   } catch (e) {
     console.warn("[planning-center] request failed", path.replace(/\?.*/, ""), String(e));
     throw new DomainError("Couldn't reach Planning Center. Check the internet connection and try again.");
@@ -81,9 +81,9 @@ async function pcoGet(creds: Creds, path: string, f: Fetch) {
     const detail = await pcoErrorDetail(res);
     console.warn("[planning-center]", res.status, path.replace(/\?.*/, ""), detail ?? "(no error detail)", `app id length ${creds.appId.length} (${shape(creds.appId)}, starts ${creds.appId.slice(0, 8)}), secret length ${creds.secret.length} (${shape(creds.secret)}), redirected ${res.redirected ?? false} to ${res.url ? new URL(res.url).host : "?"}`);
     if (res.status === 401) throw new DomainError(
-      "Planning Center didn't accept the Client ID and secret" + (detail ? ` (it said: "${detail}")` : "") + `. We sent a Client ID of ${creds.appId.length} characters and a Secret of ${creds.secret.length} characters; check those match what Planning Center showed, and that the Client ID and Secret aren't swapped.`);
+      "Planning Center didn't accept the Client ID and secret" + (detail ? ` (it said: "${detail}")` : "") + `. We sent a Client ID of ${creds.appId.length} characters and a Secret of ${creds.secret.length} characters; check those match what Planning Center showed, and that the Client ID and Secret aren't swapped.`, "unauthenticated");
   }
-  if (res.status === 401) throw new DomainError("Planning Center didn't accept the Client ID and secret. Create a new token at api.planningcenteronline.com/personal_access_tokens and copy both again.");
+  if (res.status === 401) throw new DomainError("Planning Center didn't accept the Client ID and secret. Create a new token at api.planningcenteronline.com/personal_access_tokens and copy both again.", "unauthenticated");
   if (res.status === 403) throw new DomainError("This Planning Center token can't see that part of Planning Center. The person who made it needs access to Calendar or Services.", "forbidden");
   if (res.status === 429) throw new DomainError("Planning Center is limiting requests right now. Wait a minute and try again.");
   if (!res.ok) throw new DomainError(`Planning Center returned an error (${res.status}). Try again later.`);
@@ -101,6 +101,14 @@ export type PcoInstance = {
 };
 
 type JsonApi = { id: string; type: string; attributes: Record<string, unknown>; relationships?: Record<string, { data?: { id: string; type: string } | null }> };
+
+/** A real timestamp, not "undefined"/"null"/garbage. Planning Center API versions can rename fields, so never trust them blindly. */
+const isTime = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
+
+/** Log (field names only, never values) when Planning Center sends a shape we don't recognise. */
+function warnShape(what: string, sample: JsonApi) {
+  console.warn("[planning-center] unrecognised", what, "format; attributes present:", Object.keys(sample.attributes ?? {}).sort().join(","));
+}
 
 function mapInstance(i: JsonApi, events: Map<string, JsonApi>): PcoInstance {
   const evId = i.relationships?.event?.data?.id ?? "";
@@ -123,7 +131,10 @@ export async function fetchCalendar(creds: Creds, days: number, f: Fetch = defau
   for (let page = 0; next && page < 20; page++) {
     const body = await pcoGet(creds, next, f);
     const events = new Map(((body.included ?? []) as JsonApi[]).filter((x) => x.type === "Event").map((x) => [x.id, x]));
-    for (const i of body.data as JsonApi[]) out.push(mapInstance(i, events));
+    for (const i of body.data as JsonApi[]) {
+      if (isTime(i.attributes?.starts_at) && isTime(i.attributes?.ends_at)) out.push(mapInstance(i, events));
+      else warnShape("Calendar event instance", i);
+    }
     next = body.links?.next;
   }
   return out.filter((i) => new Date(i.startsAt).getTime() <= until && i.approval !== "R").sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -134,8 +145,9 @@ export async function fetchCalendar(creds: Creds, days: number, f: Fetch = defau
 /** A Services plan as one item: from the earliest of its times (rehearsals included, since kit is needed then) to the latest. */
 function mapPlan(p: JsonApi, typeId: string, typeName: string, times: Map<string, JsonApi>): PcoInstance | null {
   const ts = (p.relationships?.plan_times as { data?: { id: string }[] } | undefined)?.data?.map((d) => times.get(d.id)).filter((t): t is JsonApi => !!t) ?? [];
-  const starts = ts.map((t) => String(t.attributes.starts_at)).filter((x) => x && x !== "null").sort();
-  const ends = ts.map((t) => String(t.attributes.ends_at ?? t.attributes.starts_at)).filter((x) => x && x !== "null").sort();
+  const starts = ts.map((t) => t.attributes.starts_at).filter(isTime).sort();
+  const ends = ts.map((t) => (isTime(t.attributes.ends_at) ? t.attributes.ends_at : t.attributes.starts_at)).filter(isTime).sort();
+  if (ts.length && !starts.length) warnShape("Services plan time", ts[0]);
   if (!starts.length) return null; // a plan with no times can't be booked yet
   const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const title = s(p.attributes.title) ?? s(p.attributes.series_title) ?? s(p.attributes.dates) ?? "Service";
@@ -174,7 +186,8 @@ export async function fetchUpcoming(creds: Creds, days: number, f: Fetch = defau
   const notes: string[] = [];
   const part = async (label: string, fn: () => Promise<PcoInstance[]>) => {
     try { return await fn(); } catch (e) {
-      if (e instanceof DomainError && e.code === "forbidden") { notes.push(`This token can't see Planning Center ${label}, so ${label} isn't listed.`); return []; }
+      // 403, or a 401 from one product after the token itself was accepted, means no access to that product.
+      if (e instanceof DomainError && (e.code === "forbidden" || e.code === "unauthenticated")) { notes.push(`This token can't see Planning Center ${label}, so ${label} isn't listed.`); return []; }
       throw e;
     }
   };
@@ -198,7 +211,12 @@ export async function fetchInstance(creds: Creds, id: string, f: Fetch = default
   if (!/^\d+$/.test(id)) throw new DomainError("That isn't a Planning Center event.");
   const body = await pcoGet(creds, `/calendar/v2/event_instances/${id}?include=event`, f);
   const events = new Map(((body.included ?? []) as JsonApi[]).filter((x) => x.type === "Event").map((x) => [x.id, x]));
-  return mapInstance(body.data as JsonApi, events);
+  const inst = body.data as JsonApi;
+  if (!isTime(inst.attributes?.starts_at) || !isTime(inst.attributes?.ends_at)) {
+    warnShape("Calendar event instance", inst);
+    throw new DomainError("Planning Center sent this event in a format the app doesn't recognise, so nothing was changed.");
+  }
+  return mapInstance(inst, events);
 }
 
 // ---------------------------------------------------------------- connection
@@ -220,12 +238,22 @@ async function creds(actor: Actor, sql = rootSql): Promise<Creds> {
 export async function connect(actor: Actor, input: { appId: string; secret: string }, f: Fetch = defaultFetch, sql = rootSql) {
   const appId = cleanToken(input.appId), secret = cleanToken(input.secret);
   if (!appId || !secret) throw new DomainError("Enter both the Client ID and the Secret.");
-  try {
-    await pcoGet({ appId, secret }, "/calendar/v2/event_instances?filter=future&per_page=1", f);
-  } catch (e) {
-    if (!(e instanceof DomainError && e.code === "forbidden")) throw e;
-    await pcoGet({ appId, secret }, "/services/v2/service_types?per_page=1", f); // Services-only tokens are fine too
-  }
+  const c = { appId, secret };
+  // 1. Is the token itself valid? /people/v2/me works for any valid token, whatever products it can see.
+  await pcoGet(c, "/people/v2/me", f);
+  // 2. Can it see Calendar and/or Services? Planning Center may answer 401 or 403 for a product the person can't use.
+  const probe = async (path: string) => {
+    try { await pcoGet(c, path, f); return "ok"; } catch (e) {
+      if (e instanceof DomainError && (e.code === "forbidden" || e.code === "unauthenticated")) return e.code === "forbidden" ? "403" : "401";
+      throw e;
+    }
+  };
+  const calendar = await probe("/calendar/v2/event_instances?filter=future&per_page=1");
+  const services = await probe("/services/v2/service_types?per_page=1");
+  console.info("[planning-center] connect: token accepted; calendar", calendar, "services", services);
+  if (calendar !== "ok" && services !== "ok") throw new DomainError(
+    `Planning Center accepted the token, but it can't read Calendar (${calendar}) or Services (${services}). ` +
+    "The person who created the token needs access to Calendar or Services in Planning Center, and the token must include those products.");
   await sql`UPDATE organisations SET pco_app_id = ${appId}, pco_secret_enc = ${encryptSecret(secret)}, pco_connected_at = now(), pco_connected_by = ${actor.id}
             WHERE id = ${actor.organisationId}`;
   await audit(sql, actor, "organisation", actor.organisationId, "pco.connect", "Connected Planning Center");
