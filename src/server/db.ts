@@ -13,6 +13,13 @@ function createClient() {
   if (!url) throw new Error("DATABASE_URL is not set. See .env.example.");
   return postgres(url, {
     max: Number(process.env.DATABASE_POOL_SIZE ?? 10),
+    // Serverless instances can sit idle for a long time and each holds its own pool. Supabase's
+    // session-mode pooler only allows a fixed number of clients (15 on our plan), so an idle
+    // connection must be given back quickly or old instances starve new ones (EMAXCONNSESSION,
+    // 22/12/2026). Reconnecting costs a few milliseconds.
+    idle_timeout: Number(process.env.DATABASE_IDLE_TIMEOUT ?? 15),
+    max_lifetime: 60 * 10,
+    connect_timeout: 10,
     // numeric -> JS number. Quantities are bounded (numeric(12,3)) so this is safe.
     types: {
       numeric: {
