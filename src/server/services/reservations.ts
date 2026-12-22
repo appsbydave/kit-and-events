@@ -255,8 +255,8 @@ export async function requirementStatus(q: Q, actor: Actor, eventId: string): Pr
  * reserved explicitly (spec §10 "require confirmation … from another site").
  * Never marks a shortfall as fulfilled.
  */
-export async function autoAllocate(actor: Actor, eventId: string, sql = rootSql) {
-  const status = await requirementStatus(sql, actor, eventId);
+export async function autoAllocate(actor: Actor, eventId: string, sql = rootSql, onlyProducts?: string[]) {
+  const status = (await requirementStatus(sql, actor, eventId)).filter((s) => !onlyProducts || onlyProducts.includes(s.productId));
   const [ev] = await sql<{ period: string; site_id: string | null; venue_site_id: string | null }[]>`
     SELECT period::text AS period, site_id, venue_site_id FROM events WHERE id = ${eventId} AND organisation_id = ${actor.organisationId}`;
   if (!ev) throw new DomainError("Event not found.", "not_found");

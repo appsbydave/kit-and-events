@@ -7,10 +7,30 @@ import "dotenv/config";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
+import { databaseConnection } from "../src/lib/db-url";
+
+/**
+ * The hosted pooler refuses new clients while the running app is using them all.
+ * That clears within seconds, so wait for a turn (up to a minute) instead of failing the build.
+ */
+async function waitForConnection(sql: postgres.Sql) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await sql`SELECT 1`;
+      return;
+    } catch (e) {
+      if (attempt >= 13 || !String((e as Error).message).includes("EMAXCONNSESSION")) throw e;
+      console.log("database busy, trying again in 5 seconds");
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+}
 
 export async function migrate(url: string, log = true) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const conn = databaseConnection(url);
+  const sql = postgres(conn.url, { prepare: conn.prepare, max: 1, onnotice: () => {} });
   try {
+    await waitForConnection(sql);
     await sql`CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
     const done = new Set((await sql<{ name: string }[]>`SELECT name FROM schema_migrations`).map((r) => r.name));
     const dir = join(process.cwd(), "db", "migrations");

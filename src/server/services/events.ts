@@ -274,21 +274,61 @@ async function releaseExcess(tx: Tx, eventId: string, productIds: string[]) {
   for (const o of over) {
     let excess = round3(Number(o.excess));
     if (excess <= 0) continue;
-    const rows = await tx<{ id: string; quantity: number }[]>`SELECT id, quantity FROM allocations
-      WHERE event_id = ${eventId} AND product_id = ${o.product_id} AND status <> 'released' AND qty_picked = 0 ORDER BY created_at DESC FOR UPDATE`;
+    const rows = await tx<{ id: string; quantity: number; qty_picked: number }[]>`SELECT id, quantity, qty_picked FROM allocations
+      WHERE event_id = ${eventId} AND product_id = ${o.product_id} AND status <> 'released' ORDER BY qty_picked, created_at DESC FOR UPDATE`;
     for (const a of rows) {
       if (excess <= 0) break;
-      const q = Number(a.quantity);
-      if (q <= excess) await tx`UPDATE allocations SET status = 'released', updated_at = now(), version = version + 1 WHERE id = ${a.id}`;
-      else await tx`UPDATE allocations SET quantity = ${round3(q - excess)}, updated_at = now(), version = version + 1 WHERE id = ${a.id}`;
-      excess = round3(excess - q);
+      const drop = round3(Math.min(excess, Number(a.quantity) - Number(a.qty_picked)));
+      if (drop <= 0) continue;
+      if (drop === Number(a.quantity)) await tx`UPDATE allocations SET status = 'released', updated_at = now(), version = version + 1 WHERE id = ${a.id}`;
+      else await tx`UPDATE allocations SET quantity = ${round3(Number(a.quantity) - drop)}, updated_at = now(), version = version + 1 WHERE id = ${a.id}`;
+      excess = round3(excess - drop);
     }
   }
 }
 
 /**
- * Remove requirement rows. Removing one row leaves reservations alone; taking a whole
- * kit or template off also releases what was reserved for it and hasn't been picked.
+ * Change how many of one line are needed. Fewer: reservations beyond the new need are
+ * let go. More: if this event already has kit reserved, the extra is reserved too, so
+ * tapping down and up again leaves the event as it was. Kit already picked is never
+ * touched. Accessories added with the line ("always add") change in proportion.
+ */
+export async function setRequirementQuantity(actor: Actor, input: { eventId: string; requirementId: string; quantity: number }, sql = rootSql) {
+  const qty = round3(input.quantity);
+  if (!Number.isFinite(qty) || !(qty > 0)) throw new DomainError("Quantity must be greater than zero.");
+  const change = await inTransaction(async (tx) => {
+    await assertEditable(tx, actor, input.eventId);
+    const [r] = await tx`SELECT r.product_id, r.quantity, r.is_optional, p.name, p.allows_decimal FROM event_requirements r JOIN products p ON p.id = r.product_id
+                         WHERE r.id = ${input.requirementId} AND r.event_id = ${input.eventId}`;
+    if (!r) throw new DomainError("That line is no longer on the kit list. Reload the page.", "stale");
+    if (!r.allows_decimal && !Number.isInteger(qty)) throw new DomainError(`${r.name} is counted in whole units.`);
+    const old = Number(r.quantity);
+    if (old === qty) return null;
+    await tx`UPDATE event_requirements SET quantity = ${qty} WHERE id = ${input.requirementId}`;
+    const acc = await tx<{ product_id: string }[]>`
+      UPDATE event_requirements a SET quantity = CASE WHEN p.allows_decimal THEN round(a.quantity * ${qty}::numeric / ${old}::numeric, 3) ELSE ceil(round(a.quantity * ${qty}::numeric / ${old}::numeric, 3)) END
+      FROM products p WHERE p.id = a.product_id AND a.event_id = ${input.eventId} AND a.source = 'accessory' AND a.application_id = ${input.requirementId}
+      RETURNING a.product_id`;
+    const productIds = [r.product_id as string, ...acc.map((x) => x.product_id)];
+    await releaseExcess(tx, input.eventId, productIds);
+    await audit(tx, actor, "event", input.eventId, "requirement.quantity", `Changed ${r.name} from ${old} to ${qty}`);
+    const [live] = await tx`SELECT 1 FROM allocations WHERE event_id = ${input.eventId} AND status <> 'released' LIMIT 1`;
+    const [e] = await tx`SELECT status FROM events WHERE id = ${input.eventId}`;
+    return { productIds, reserve: qty > old && !r.is_optional && (!!live || e.status !== "draft") };
+  }, sql);
+  if (!change) return { short: 0, spare: 0 };
+  if (change.reserve) await autoAllocate(actor, input.eventId, sql, change.productIds);
+  const line = (await requirementStatus(sql, actor, input.eventId)).find((s) => s.productId === change.productIds[0]);
+  return {
+    short: change.reserve ? line?.shortage ?? 0 : 0,
+    /** Picked already, beyond what is now needed. */
+    spare: line ? round3(Math.max(0, line.allocated - line.required)) : 0,
+  };
+}
+
+/**
+ * Remove requirement rows (one, or a whole kit or template) and let go of what was
+ * reserved for them and hasn't been picked.
  */
 export async function removeRequirement(actor: Actor, input: { eventId: string; requirementId?: string; applicationId?: string }, sql = rootSql) {
   return inTransaction(async (tx) => {
@@ -297,7 +337,7 @@ export async function removeRequirement(actor: Actor, input: { eventId: string; 
     const removed = await tx`DELETE FROM event_requirements WHERE event_id = ${input.eventId}
       AND (id = ${input.requirementId ?? null} OR application_id = ${input.applicationId ?? null}) RETURNING product_id, quantity, source_label`;
     await audit(tx, actor, "event", input.eventId, "requirement.remove", `Removed ${removed.length} requirement line(s)`, removed);
-    if (input.applicationId && !input.requirementId) await releaseExcess(tx, input.eventId, [...new Set(removed.map((r) => r.product_id as string))]);
+    await releaseExcess(tx, input.eventId, [...new Set(removed.map((r) => r.product_id as string))]);
   }, sql);
 }
 

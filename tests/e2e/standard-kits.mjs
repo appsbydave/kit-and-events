@@ -55,6 +55,16 @@ await page.click("main details summary"); await shot("standard-kit-added");
 if (!(await text()).includes(item)) fail("built-in item not listed: " + item);
 await click("Confirm and reserve"); await waitText("Confirmed & reserved").catch(() => {}); await shot("standard-kit-reserved");
 const url = page.url().split("?")[0];
+// Fewer of one line, without removing it: tap fast, then type.
+const count = (label) => page.$eval(`input[aria-label="Quantity of ${label}"]`, (i) => i.value);
+const stand = "Microphone stand (boom)";
+await page.click(`button[aria-label="One more ${stand}"]`); await page.click(`button[aria-label="One more ${stand}"]`); await page.click(`button[aria-label="One fewer ${stand}"]`);
+const settled = () => page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), { timeout: 10000 });
+await settled(); await page.reload();
+if ((await count(stand)) !== "3") fail("stepper did not keep 3: " + (await count(stand)));
+await page.click(`input[aria-label="Quantity of ${stand}"]`, { count: 3 }); await page.keyboard.type("1"); await page.keyboard.press("Enter");
+await new Promise((r) => setTimeout(r, 300)); await settled(); await shot("quantity-changed"); await page.reload();
+if ((await count(stand)) !== "1") fail("typed quantity not kept");
 await page.goto(url + "/print/kit-list");
 if (!(await page.$eval("body", (b) => b.innerText.includes("Already at the venue")))) fail("built-in kit missing from the printed list");
 await page.goto(url + "?tab=pick"); await shot("standard-kit-pick");

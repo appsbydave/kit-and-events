@@ -67,6 +67,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Kits: recipes, nested kits with cycle prevention, optional components (DB + service)
 - [x] Kits & Templates UI: create/edit/copy/archive kits, nested kits, optional lines, reorder, substitutes, "how many can I make?" per site; templates with default timings; create event from template
 - [x] Standard kits (Dave asked 22/12/2026, migration 0010): a kit ticked "Standard kit" is a one-tap button on every event's kit list, and comes off in one tap (releasing what was reserved for it). It can say where it is used and kept, which fills in the event's venue and collection site. Tests: `tests/built-in.test.ts`, browser `tests/e2e/standard-kits.mjs` (reseed first)
+- [x] Change a kit list line's quantity in place (Dave asked 22/12/2026): − / + saves as you tap; reservations shrink or top up to match, picked kit is never touched. Tests: `tests/quantities.test.ts`, browser `tests/e2e/standard-kits.mjs`
 - [x] Built-in kit (Dave asked 22/12/2026): `/kits/built-in` marks what is installed at each venue; events held there ("Held at") include it with nothing to reserve, pick or return, and it is never offered elsewhere (D-029)
 - [x] Product accessories UI (always add / suggest / optional extra); suggested accessories offered on the event kit list
 - [x] Apply kit ×N, apply template, add item, remove line; template snapshot semantics

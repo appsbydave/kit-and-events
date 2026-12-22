@@ -6,6 +6,7 @@
 import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import postgres from "postgres";
+import { databaseConnection } from "../src/lib/db-url";
 import bcrypt from "bcryptjs";
 
 const args = Object.fromEntries(
@@ -19,7 +20,8 @@ async function main() {
     console.error(`Usage: --email <email> --name "<name>" --role <${ROLES.join("|")}> [--org "<organisation>"] [--site <siteId>]`);
     process.exit(1);
   }
-  const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
+  const { url, prepare } = databaseConnection(process.env.DATABASE_URL!);
+  const sql = postgres(url, { prepare, max: 1, onnotice: () => {} });
   try {
     let [org] = await sql<{ id: string }[]>`SELECT id FROM organisations WHERE NOT is_demo ORDER BY created_at LIMIT 1`;
     if (!org) {

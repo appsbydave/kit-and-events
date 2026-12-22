@@ -14,6 +14,7 @@ import {
   releaseAllocationAction, removeRequirementAction, reservePoolAction, setVenueAction, updateEventAction,
 } from "../actions";
 import { IssueList, ISSUE_LIST_SQL_COLUMNS, ISSUE_LIST_SQL_FROM, type IssueListRow } from "../../issues/IssueList";
+import { QuantityStepper } from "./QuantityStepper";
 import { PickTab, ReturnsTab } from "./ops";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw SQL row; fields documented in db/migrations/0002
@@ -145,7 +146,7 @@ async function Overview({ e, manage, sites }: { e: EventRow; manage: boolean; si
 async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited<ReturnType<typeof pageUser>>; status: Awaited<ReturnType<typeof requirementStatus>>; manage: boolean }) {
   const period = parseRange(e.period_text);
   const [lines, allocs, products, kits, templates, suggestions, fixed, venues] = await Promise.all([
-    sql`SELECT r.id, r.quantity, r.source, r.source_kit_id, r.source_label, r.application_id, r.is_optional, r.notes, p.name, p.code
+    sql`SELECT r.id, r.quantity, r.source, r.source_kit_id, r.source_label, r.application_id, r.is_optional, r.notes, p.name, p.code, p.unit, p.allows_decimal
         FROM event_requirements r JOIN products p ON p.id = r.product_id WHERE r.event_id = ${e.id} ORDER BY r.created_at, p.name`,
     sql`SELECT a.id, a.product_id, a.quantity, a.status, a.qty_picked, x.asset_code, location_breadcrumb(a.pool_location_id) AS pool
         FROM allocations a LEFT JOIN assets x ON x.id = a.asset_id WHERE a.event_id = ${e.id} AND a.status <> 'released' ORDER BY a.created_at`,
@@ -191,6 +192,7 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
     const apps = applied.get(l.source_kit_id) ?? [];
     if (!apps.includes(l.application_id)) applied.set(l.source_kit_id, [...apps, l.application_id]);
   }
+  const editable = manage && !["returning", "reconciliation"].includes(e.status);
   const standard = kits.filter((k) => k.is_standard);
 
   return (
@@ -243,6 +245,27 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
           </ul>
         </details>
       )}
+
+      <Panel title={`On this event's list${lines.length ? ` (${lines.length})` : ""}`}>
+        {lines.length ? (
+          <ul className="-my-2 divide-y divide-line">{lines.map((l) => (
+            <li key={l.id} className="py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="min-w-44 flex-1">
+                <div className="font-medium">{l.name} {l.is_optional && <Badge tone="off">Optional</Badge>}</div>
+                <div className="text-xs text-muted">{l.source_label ?? "Added directly"}{l.notes ? ` · ${l.notes}` : ""}</div>
+              </div>
+              {editable ? (
+                <div className="flex items-start gap-3">
+                  <QuantityStepper eventId={e.id} requirementId={l.id} name={l.name} quantity={Number(l.quantity)} decimals={l.allows_decimal} />
+                  <ActionForm action={removeRequirementAction} submitLabel="Remove" pendingLabel="Removing…" inline submitClass="btn btn-secondary !px-3">
+                    <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="requirementId" value={l.id} />
+                  </ActionForm>
+                </div>
+              ) : <span className="tabular-nums">{fmtQty(l.quantity, l.unit)}</span>}
+            </li>
+          ))}</ul>
+        ) : <Empty>Nothing yet. Add a kit or an item.</Empty>}
+      </Panel>
 
       <Panel title="Kit list: required vs reserved" actions={canReserve && status.some((s) => s.shortage > 0) ? (
         <ActionForm action={autoAllocateAction} submitLabel={`Reserve from ${e.site_name ?? "available stock"}`} pendingLabel="Checking availability…" inline submitClass="btn btn-secondary">
@@ -334,23 +357,6 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
           </div>
         </Panel>
       )}
-
-      <Panel title="Kit list lines">
-        {lines.length ? (
-          <div className="overflow-x-auto -m-4"><table className="tbl">
-            <thead><tr><th>Equipment</th><th className="num">Qty</th><th>From</th><th>Notes</th>{manage && <th></th>}</tr></thead>
-            <tbody>{lines.map((l) => (
-              <tr key={l.id}><td>{l.name} {l.is_optional && <Badge tone="off">Optional</Badge>}</td><td className="num">{fmtQty(l.quantity)}</td>
-                <td>{l.source_label ?? "Added directly"}</td><td>{l.notes ?? ""}</td>
-                {manage && <td className="text-right">
-                  <ActionForm action={removeRequirementAction} submitLabel="Remove" inline submitClass="btn btn-secondary !min-h-8 !py-1 !text-xs">
-                    <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="requirementId" value={l.id} />
-                  </ActionForm></td>}
-              </tr>
-            ))}</tbody>
-          </table></div>
-        ) : <Empty>No lines.</Empty>}
-      </Panel>
 
       <Panel title="Reservations">
         {allocs.length ? (
