@@ -102,6 +102,14 @@ export type PcoInstance = {
 
 type JsonApi = { id: string; type: string; attributes: Record<string, unknown>; relationships?: Record<string, { data?: { id: string; type: string } | null }> };
 
+/** A real timestamp, not "undefined"/"null"/garbage. Planning Center API versions can rename fields, so never trust them blindly. */
+const isTime = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
+
+/** Log (field names only, never values) when Planning Center sends a shape we don't recognise. */
+function warnShape(what: string, sample: JsonApi) {
+  console.warn("[planning-center] unrecognised", what, "format; attributes present:", Object.keys(sample.attributes ?? {}).sort().join(","));
+}
+
 function mapInstance(i: JsonApi, events: Map<string, JsonApi>): PcoInstance {
   const evId = i.relationships?.event?.data?.id ?? "";
   const ev = events.get(evId)?.attributes ?? {};
@@ -123,7 +131,10 @@ export async function fetchCalendar(creds: Creds, days: number, f: Fetch = defau
   for (let page = 0; next && page < 20; page++) {
     const body = await pcoGet(creds, next, f);
     const events = new Map(((body.included ?? []) as JsonApi[]).filter((x) => x.type === "Event").map((x) => [x.id, x]));
-    for (const i of body.data as JsonApi[]) out.push(mapInstance(i, events));
+    for (const i of body.data as JsonApi[]) {
+      if (isTime(i.attributes?.starts_at) && isTime(i.attributes?.ends_at)) out.push(mapInstance(i, events));
+      else warnShape("Calendar event instance", i);
+    }
     next = body.links?.next;
   }
   return out.filter((i) => new Date(i.startsAt).getTime() <= until && i.approval !== "R").sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -134,8 +145,9 @@ export async function fetchCalendar(creds: Creds, days: number, f: Fetch = defau
 /** A Services plan as one item: from the earliest of its times (rehearsals included, since kit is needed then) to the latest. */
 function mapPlan(p: JsonApi, typeId: string, typeName: string, times: Map<string, JsonApi>): PcoInstance | null {
   const ts = (p.relationships?.plan_times as { data?: { id: string }[] } | undefined)?.data?.map((d) => times.get(d.id)).filter((t): t is JsonApi => !!t) ?? [];
-  const starts = ts.map((t) => String(t.attributes.starts_at)).filter((x) => x && x !== "null").sort();
-  const ends = ts.map((t) => String(t.attributes.ends_at ?? t.attributes.starts_at)).filter((x) => x && x !== "null").sort();
+  const starts = ts.map((t) => t.attributes.starts_at).filter(isTime).sort();
+  const ends = ts.map((t) => (isTime(t.attributes.ends_at) ? t.attributes.ends_at : t.attributes.starts_at)).filter(isTime).sort();
+  if (ts.length && !starts.length) warnShape("Services plan time", ts[0]);
   if (!starts.length) return null; // a plan with no times can't be booked yet
   const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const title = s(p.attributes.title) ?? s(p.attributes.series_title) ?? s(p.attributes.dates) ?? "Service";
@@ -198,7 +210,12 @@ export async function fetchInstance(creds: Creds, id: string, f: Fetch = default
   if (!/^\d+$/.test(id)) throw new DomainError("That isn't a Planning Center event.");
   const body = await pcoGet(creds, `/calendar/v2/event_instances/${id}?include=event`, f);
   const events = new Map(((body.included ?? []) as JsonApi[]).filter((x) => x.type === "Event").map((x) => [x.id, x]));
-  return mapInstance(body.data as JsonApi, events);
+  const inst = body.data as JsonApi;
+  if (!isTime(inst.attributes?.starts_at) || !isTime(inst.attributes?.ends_at)) {
+    warnShape("Calendar event instance", inst);
+    throw new DomainError("Planning Center sent this event in a format the app doesn't recognise, so nothing was changed.");
+  }
+  return mapInstance(inst, events);
 }
 
 // ---------------------------------------------------------------- connection

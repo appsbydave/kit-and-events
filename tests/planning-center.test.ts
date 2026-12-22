@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { sql } from "@/server/db";
 import {
-  cleanToken, connect, decryptSecret, disconnect, encryptSecret, getConnection, importEvents, previewImport, updateFromPlanningCenter, type Fetch,
+  cleanToken, connect, decryptSecret, disconnect, encryptSecret, fetchCalendar, getConnection, importEvents, previewImport, updateFromPlanningCenter, type Fetch,
 } from "@/server/services/planning-center";
 import { makeOrg } from "./helpers";
 
@@ -166,6 +166,15 @@ describe("Planning Center import", () => {
     // A secret pasted with a trailing line break still connects.
     await connect(other.admin, { appId: " app1 ", secret: "s3cret\n" }, fake);
     expect((await getConnection(other.admin)).connected).toBe(true);
+  });
+
+  it("skips items in a format it doesn't recognise instead of importing bad dates", async () => {
+    const odd: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: [
+      { id: "1", type: "EventInstance", attributes: { starts_at: "2027-01-10T10:00:00Z", ends_at: "2027-01-10T12:00:00Z" }, relationships: {} },
+      { id: "2", type: "EventInstance", attributes: { start_time: "2027-01-11T10:00:00Z" }, relationships: {} },
+    ] }) });
+    const rows = await fetchCalendar({ appId: "a", secret: "b" }, 3650, odd, new Date("2027-01-01T00:00:00Z"));
+    expect(rows.map((r) => r.id)).toEqual(["1"]);
   });
 
   it("disconnecting keeps imported events", async () => {
