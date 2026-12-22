@@ -7,6 +7,7 @@ import "dotenv/config";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
+import { databaseConnection } from "../src/lib/db-url";
 
 /**
  * The hosted pooler refuses new clients while the running app is using them all.
@@ -26,7 +27,8 @@ async function waitForConnection(sql: postgres.Sql) {
 }
 
 export async function migrate(url: string, log = true) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const conn = databaseConnection(url);
+  const sql = postgres(conn.url, { prepare: conn.prepare, max: 1, onnotice: () => {} });
   try {
     await waitForConnection(sql);
     await sql`CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;

@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { databaseConnection } from "@/lib/db-url";
 
 /**
  * Single shared connection pool. All stock-changing work goes through
@@ -9,9 +10,11 @@ declare global {
 }
 
 function createClient() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set. See .env.example.");
+  const raw = process.env.DATABASE_URL;
+  if (!raw) throw new Error("DATABASE_URL is not set. See .env.example.");
+  const { url, prepare } = databaseConnection(raw);
   return postgres(url, {
+    prepare,
     // Small on purpose: two busy instances holding 10 each would use up every client the pooler allows (see below).
     max: Number(process.env.DATABASE_POOL_SIZE ?? 4),
     // Serverless instances can sit idle for a long time and each holds its own pool. Supabase's
