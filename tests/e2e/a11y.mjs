@@ -26,7 +26,7 @@ await page.type("#email", "demo-admin@example.org");
 await page.type("#password", "demo-password-123");
 await Promise.all([page.waitForNavigation(), page.click("button[type=submit]")]);
 
-const pages = ["/", "/events", "/inventory", "/kits", "/kits/built-in", "/operations", "/scan", "/transfers", "/stocktakes", "/locations", "/issues",
+const pages = ["/", "/events", "/inventory", "/kits", "/kits/built-in", "/operations", "/scan", "/labels", "/transfers", "/stocktakes", "/locations", "/issues",
   "/reports", "/reports/availability", "/data", "/settings", "/help", "/account", "/menu"];
 await page.goto(BASE + "/events");
 const ev = await page.$$eval("main a[href^='/events/']", (as) => as.map((a) => a.getAttribute("href")).find((h) => /^\/events\/[0-9a-f-]{36}$/.test(h)) ?? null);

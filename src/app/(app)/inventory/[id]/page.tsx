@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, Field } from "@/components/ActionForm";
+import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { ProductFields } from "@/components/ProductFields";
 import { Badge, Empty, PageHeader, Panel, STATE_LABEL } from "@/components/ui";
 import { fmtDateTime, fmtQty } from "@/lib/format";
@@ -74,6 +75,7 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
       <PageHeader
         title={p.name}
         subtitle={<>{p.code} · {p.category ?? "Uncategorised"} · {p.tracking_type === "serialised" ? "Individually tracked" : p.tracking_type === "bulk" ? "Quantity-based" : "Consumable"}{p.manufacturer ? ` · ${p.manufacturer} ${p.model ?? ""}` : ""}</>}
+        actions={<PrintLabelButton targets={[{ kind: "product", id }]} />}
       />
       <div className="grid gap-5">
         <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
@@ -100,10 +102,10 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
         </Panel>
 
         {p.tracking_type === "serialised" ? (
-          <Panel title={`Individual assets (${assets.length})`} actions={assets.length > 0 ? <Link href={`/labels?kind=assets&product=${id}`} className="text-sm underline no-print">QR labels</Link> : undefined}>
+          <Panel title={`Individual assets (${assets.length})`} actions={assets.length > 0 ? <Link href={`/labels?kind=assets&product=${id}`} className="text-sm underline no-print">Print all labels</Link> : undefined}>
             {assets.length ? (
               <div className="overflow-x-auto -m-4"><table className="tbl">
-                <thead><tr><th>Asset tag</th><th>Serial</th><th>Status</th><th>Home location</th><th>Current location</th>{financial && <th className="num">Purchase £</th>}</tr></thead>
+                <thead><tr><th>Asset tag</th><th>Serial</th><th>Status</th><th>Home location</th><th>Current location</th>{financial && <th className="num">Purchase £</th>}<th className="no-print"><span className="sr-only">Label</span></th></tr></thead>
                 <tbody>{assets.map((a) => (
                   <tr key={a.id}>
                     <td className="font-mono">{a.asset_code}</td><td>{a.serial_number ?? "—"}</td>
@@ -112,6 +114,7 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
                       {a.state === "stored" && a.current_location_id !== a.home_location_id && <Badge tone="warn">Not in home location</Badge>}</td>
                     <td>{a.home_crumb}</td><td>{a.current_crumb ?? (a.event_name ? `At event: ${a.event_name}` : "—")}</td>
                     {financial && <td className="num">{a.purchase_value ?? "—"}</td>}
+                    <td className="no-print"><PrintLabelButton targets={[{ kind: "asset", id: a.id }]} className="btn btn-secondary !min-h-8 !py-1 !text-xs" /></td>
                   </tr>
                 ))}</tbody>
               </table></div>

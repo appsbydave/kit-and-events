@@ -37,6 +37,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/locations", label: "Locations", icon: "pin", dock: true },
       { href: "/transfers", label: "Transfers", icon: "van" },
       { href: "/stocktakes", label: "Stocktakes", icon: "count" },
+      { href: "/labels", label: "Labels", icon: "tag" },
       { href: "/issues", label: "Issues & Maintenance", icon: "warning" },
     ],
   },
