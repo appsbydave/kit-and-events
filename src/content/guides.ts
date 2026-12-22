@@ -65,7 +65,7 @@ export const GUIDES: Guide[] = [
 
 ## Build the kit list
 
-1. On the **Kit List** tab, tap **Add to this event** beside a standard kit to put the whole kit on the list. **Take it off** undoes it.
+1. On the **Kit List** tab, tap **Add to this event** beside a standard kit to put the whole kit on the list. **Take it off** undoes it. Use **−** and **+** beside a line to change how many you need, for example 3 mic stands instead of 6. It saves as you tap, and anything you no longer need is free for other events.
 2. Kit that's built in at the venue is included for you, with nothing to reserve or pick. If the app asks where the event is, tap the venue.
 3. Add other kits (bundles such as "Small PA") or individual items.
 4. Quantities from several kits add together into one list. The app shows anything short across all your events at the same time.

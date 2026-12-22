@@ -8,7 +8,7 @@ import { can, requirePermission } from "@/server/auth/session";
 import { sql } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import {
-  addRequirement, applyKit, applyTemplate, cancelEvent, confirmEvent, createEvent, duplicateEvent, removeRequirement, setEventVenue, updateEvent,
+  addRequirement, applyKit, applyTemplate, cancelEvent, confirmEvent, createEvent, duplicateEvent, removeRequirement, setEventVenue, setRequirementQuantity, updateEvent,
 } from "@/server/services/events";
 import { autoAllocate, releaseAllocation, reserveAsset, reserveBulk } from "@/server/services/reservations";
 
@@ -90,6 +90,15 @@ export async function setVenueAction(_p: ActionResult | null, fd: FormData) {
     const venue = str(fd, "venueSiteId");
     if (!venue) throw new DomainError("Choose a venue.");
     return done(eventId, `Held at ${await setEventVenue(u, eventId, venue)}`);
+  });
+}
+
+export async function setQuantityAction(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  return runAction(async () => {
+    const u = await requirePermission("events.manage");
+    const eventId = String(fd.get("eventId"));
+    const r = await setRequirementQuantity(u, { eventId, requirementId: String(fd.get("requirementId")), quantity: num(fd, "quantity") ?? 0 });
+    return done(eventId, r.short ? `Saved, but ${r.short} can't be reserved` : r.spare ? `Saved. ${r.spare} more already picked: put back what you don't need` : "Saved");
   });
 }
 
