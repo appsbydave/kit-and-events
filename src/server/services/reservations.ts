@@ -36,6 +36,7 @@ export interface PoolAvailability {
   booked: number; // peak overlapping demand from other allocations
   free: number;
   atRisk: number; // capacity that is currently out/overdue/awaiting put-away
+  builtIn: boolean; // installed there: never reserved or collected for an event
 }
 
 /** Parse a Postgres tstzrange returned as text "[a,b)". */
@@ -84,8 +85,9 @@ export async function poolAvailability(
       AND period && tstzrange(${period.start}, ${period.end}, '[)')
       AND (${opts.excludeEventId ?? null}::uuid IS NULL OR event_id <> ${opts.excludeEventId ?? null}::uuid)`;
 
-  const locs = await q<{ id: string; name: string; site_id: string; site_name: string; crumb: string }[]>`
-    SELECT l.id, l.name, l.site_id, s.name AS site_name, location_breadcrumb(l.id) AS crumb
+  const locs = await q<{ id: string; name: string; site_id: string; site_name: string; crumb: string; built_in: boolean }[]>`
+    SELECT l.id, l.name, l.site_id, s.name AS site_name, location_breadcrumb(l.id) AS crumb,
+           EXISTS (SELECT 1 FROM built_in_stock b WHERE b.product_id = ${productId} AND b.location_id = l.id) AS built_in
     FROM locations l JOIN locations s ON s.id = l.site_id
     WHERE l.id = ANY(${pools.map((x) => x.pool)}::uuid[])`;
   const locMap = new Map(locs.map((l) => [l.id, l]));
@@ -106,6 +108,7 @@ export async function poolAvailability(
         booked: round3(Number(pool.capacity) - freeQuantity(Number(pool.capacity), bookings, period)),
         free: freeQuantity(Number(pool.capacity), bookings, period),
         atRisk: round3(Number(pool.at_risk)),
+        builtIn: !!l?.built_in,
       };
     })
     .sort((a, b) => a.poolLocationName.localeCompare(b.poolLocationName));
@@ -138,6 +141,7 @@ export async function reserveBulk(
     if (p.tracking_type === "serialised") throw new DomainError("Reserve serialised equipment by asset.");
     const pools = await poolAvailability(tx, actor, input.productId, ev.periodRange);
     const pool = pools.find((x) => x.poolLocationId === input.poolLocationId);
+    if (pool?.builtIn) throw new DomainError(`${p.name} is built in at ${pool.poolLocationName}, so it can't be reserved.`, "unavailable");
     const free = pool?.free ?? 0;
     // Fail closed: anything other than a finite free quantity blocks the reservation.
     if (!Number.isFinite(free) || !(input.quantity <= free))
@@ -167,6 +171,8 @@ export async function reserveAsset(
     if (a.retired_at) throw new DomainError(`${a.asset_code} has been retired.`, "unavailable");
     if (a.state === "quarantined" || a.state === "missing")
       throw new DomainError(`${a.asset_code} is ${a.state} and cannot be reserved.`, "unavailable");
+    const [fixed] = await tx`SELECT 1 FROM built_in_stock WHERE product_id = ${a.product_id} AND location_id = ${a.home_location_id}`;
+    if (fixed) throw new DomainError(`${a.asset_code} is built in where it is kept, so it can't be reserved.`, "unavailable");
     const [row] = await tx<{ id: string }[]>`
       INSERT INTO allocations (organisation_id, event_id, product_id, asset_id, pool_location_id, quantity, status, period, created_by)
       VALUES (${actor.organisationId}, ${ev.id}, ${a.product_id}, ${a.id}, ${a.home_location_id}, 1,
@@ -198,6 +204,8 @@ export interface RequirementStatus {
   trackingType: "serialised" | "bulk" | "consumable";
   required: number;
   allocated: number;
+  /** Already in place at the venue, up to the quantity required. Covers the need before anything is reserved. */
+  builtIn: number;
   shortage: number;
   sources: { label: string; quantity: number }[];
 }
@@ -206,7 +214,7 @@ export interface RequirementStatus {
 export async function requirementStatus(q: Q, actor: Actor, eventId: string): Promise<RequirementStatus[]> {
   const rows = await q<{
     product_id: string; name: string; code: string; tracking_type: RequirementStatus["trackingType"];
-    required: number; allocated: number; sources: { label: string; quantity: number }[];
+    required: number; allocated: number; built_in: number; sources: { label: string; quantity: number }[];
   }[]>`
     WITH req AS (
       SELECT product_id, sum(quantity) AS required,
@@ -215,13 +223,17 @@ export async function requirementStatus(q: Q, actor: Actor, eventId: string): Pr
     ), alloc AS (
       SELECT product_id, sum(quantity) AS allocated FROM allocations
       WHERE event_id = ${eventId} AND status <> 'released' GROUP BY product_id
+    ), fixed AS (
+      SELECT product_id, quantity FROM event_built_in WHERE event_id = ${eventId}
     )
     SELECT p.id AS product_id, p.name, p.code, p.tracking_type,
            coalesce(req.required, 0) AS required, coalesce(alloc.allocated, 0) AS allocated,
+           least(coalesce(req.required, 0), coalesce(fixed.quantity, 0)) AS built_in,
            coalesce(req.sources, '[]'::json) AS sources
     FROM products p
     LEFT JOIN req ON req.product_id = p.id
     LEFT JOIN alloc ON alloc.product_id = p.id
+    LEFT JOIN fixed ON fixed.product_id = p.id
     WHERE p.organisation_id = ${actor.organisationId} AND (req.product_id IS NOT NULL OR alloc.product_id IS NOT NULL)
     ORDER BY p.name`;
   return rows.map((r) => ({
@@ -231,21 +243,22 @@ export async function requirementStatus(q: Q, actor: Actor, eventId: string): Pr
     trackingType: r.tracking_type,
     required: round3(Number(r.required)),
     allocated: round3(Number(r.allocated)),
-    shortage: round3(Math.max(0, Number(r.required) - Number(r.allocated))),
+    builtIn: round3(Number(r.built_in)),
+    shortage: round3(Math.max(0, Number(r.required) - Number(r.built_in) - Number(r.allocated))),
     sources: r.sources,
   }));
 }
 
 /**
  * Allocate outstanding requirements automatically from the event's preferred
- * site only. Stock at other sites is reported as alternatives and must be
+ * site, then from stock kept at the venue itself. Stock at other sites is reported as alternatives and must be
  * reserved explicitly (spec §10 "require confirmation … from another site").
  * Never marks a shortfall as fulfilled.
  */
 export async function autoAllocate(actor: Actor, eventId: string, sql = rootSql) {
   const status = await requirementStatus(sql, actor, eventId);
-  const [ev] = await sql<{ period: string; site_id: string | null }[]>`
-    SELECT period::text AS period, site_id FROM events WHERE id = ${eventId} AND organisation_id = ${actor.organisationId}`;
+  const [ev] = await sql<{ period: string; site_id: string | null; venue_site_id: string | null }[]>`
+    SELECT period::text AS period, site_id, venue_site_id FROM events WHERE id = ${eventId} AND organisation_id = ${actor.organisationId}`;
   if (!ev) throw new DomainError("Event not found.", "not_found");
   const period = parseRange(ev.period);
   const results: { productId: string; allocated: number; shortage: number }[] = [];
@@ -255,8 +268,8 @@ export async function autoAllocate(actor: Actor, eventId: string, sql = rootSql)
     let got = 0;
     if (need <= 0) continue;
     const pools = (await poolAvailability(sql, actor, line.productId, period, {}))
-      .filter((p) => !ev.site_id || p.siteId === ev.site_id)
-      .sort((a, b) => b.free - a.free);
+      .filter((p) => !p.builtIn && (!ev.site_id || p.siteId === ev.site_id || p.siteId === ev.venue_site_id))
+      .sort((a, b) => Number(b.siteId === ev.site_id) - Number(a.siteId === ev.site_id) || b.free - a.free);
     if (line.trackingType === "serialised") {
       for (const pool of pools) {
         if (need <= 0) break;

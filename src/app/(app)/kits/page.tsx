@@ -15,11 +15,11 @@ export default async function KitsPage({ searchParams }: PageProps<"/kits">) {
   const showArchived = sp.archived === "1";
   const manage = can(user, "kits.manage");
   const [kits, templates] = await Promise.all([
-    sql`SELECT k.id, k.name, k.code, k.description, k.is_archived, k.is_demo, k.updated_at,
+    sql`SELECT k.id, k.name, k.code, k.description, k.is_standard, k.is_archived, k.is_demo, k.updated_at,
           (SELECT count(*)::int FROM kit_components kc WHERE kc.kit_id = k.id) AS lines,
           (SELECT count(*)::int FROM kit_components kc WHERE kc.child_kit_id = k.id) AS used_in
         FROM kits k WHERE k.organisation_id = ${user.organisationId} AND (${showArchived} OR NOT k.is_archived)
-        ORDER BY k.is_archived, lower(k.name)`,
+        ORDER BY k.is_archived, k.is_standard DESC, lower(k.name)`,
     sql`SELECT t.id, t.name, t.event_type, t.is_archived, t.is_demo, t.updated_at,
           (SELECT count(*)::int FROM event_template_items i WHERE i.template_id = t.id) AS lines
         FROM event_templates t WHERE t.organisation_id = ${user.organisationId} AND (${showArchived} OR NOT t.is_archived)
@@ -30,7 +30,7 @@ export default async function KitsPage({ searchParams }: PageProps<"/kits">) {
       <PageHeader
         title="Kits & Templates"
         subtitle="Kits are reusable bundles of equipment. Templates are starting kit lists for regular kinds of event. Adding either to an event copies it, so later edits here never change existing events."
-        actions={<Link href={showArchived ? "/kits" : "/kits?archived=1"} className="btn btn-secondary">{showArchived ? "Hide archived" : "Show archived"}</Link>}
+        actions={<><Link href="/kits/built-in" className="btn btn-secondary">Built-in kit</Link><Link href={showArchived ? "/kits" : "/kits?archived=1"} className="btn btn-secondary">{showArchived ? "Hide archived" : "Show archived"}</Link></>}
       />
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title={`Kits (${kits.length})`}>
@@ -41,7 +41,7 @@ export default async function KitsPage({ searchParams }: PageProps<"/kits">) {
                 <tr key={k.id}>
                   <td><Link href={`/kits/${k.id}`} className="font-medium hover:underline">{k.name}</Link>
                     {k.code && <span className="text-xs text-muted"> · {k.code}</span>}{" "}
-                    {k.is_archived && <Badge tone="off">Archived</Badge>} {k.is_demo && <Badge tone="info">Demo</Badge>}
+                    {k.is_standard && <Badge tone="ok">Standard</Badge>} {k.is_archived && <Badge tone="off">Archived</Badge>} {k.is_demo && <Badge tone="info">Demo</Badge>}
                     {k.used_in > 0 && <div className="text-xs text-muted">Inside {k.used_in} other kit{k.used_in > 1 ? "s" : ""}</div>}
                     {k.description && <div className="text-xs text-muted line-clamp-1">{k.description}</div>}</td>
                   <td className="num">{k.lines}</td><td>{fmtDate(k.updated_at)}</td>

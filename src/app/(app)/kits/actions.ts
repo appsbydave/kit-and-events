@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { runAction, num, str, type ActionResult } from "@/server/action";
 import { requirePermission } from "@/server/auth/session";
 import { DomainError } from "@/server/errors";
+import { setSiteBuiltIn } from "@/server/services/built-in";
 import {
   addKitComponent, addTemplateItem, createKit, createTemplate, duplicateKit, moveKitComponent, removeKitComponent,
   removeTemplateItem, setKitArchived, setSubstitute, setTemplateArchived, updateKit, updateKitComponent, updateTemplate,
@@ -16,6 +17,9 @@ const kitFromForm = (fd: FormData) => ({
   code: str(fd, "code"),
   description: str(fd, "description"),
   handlingInstructions: str(fd, "handlingInstructions"),
+  isStandard: fd.get("isStandard") === "on",
+  venueSiteId: str(fd, "venueSiteId"),
+  sourceSiteId: str(fd, "sourceSiteId"),
 });
 
 const hoursToMinutes = (fd: FormData, k: string) => {
@@ -136,6 +140,20 @@ export async function substituteAction(_p: ActionResult | null, fd: FormData) {
     await setSubstitute(u, String(fd.get("componentId")), productId, present);
     revalidatePath(`/kits/${fd.get("kitId")}`);
     return { message: present ? "Substitute allowed" : "Substitute removed" };
+  });
+}
+
+/** Ticked values are "<product id>:<location id>". */
+export async function setBuiltInAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("kits.manage");
+    const items = fd.getAll("item").map((v) => {
+      const [productId, locationId] = String(v).split(":");
+      return { productId, locationId };
+    });
+    const r = await setSiteBuiltIn(u, String(fd.get("siteId")), items);
+    revalidatePath("/kits/built-in");
+    return { message: `Saved. ${r.total} ${r.total === 1 ? "item is" : "items are"} built in here` };
   });
 }
 

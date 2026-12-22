@@ -8,7 +8,7 @@ import { can, requirePermission } from "@/server/auth/session";
 import { sql } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import {
-  addRequirement, applyKit, applyTemplate, cancelEvent, confirmEvent, createEvent, duplicateEvent, removeRequirement, updateEvent,
+  addRequirement, applyKit, applyTemplate, cancelEvent, confirmEvent, createEvent, duplicateEvent, removeRequirement, setEventVenue, updateEvent,
 } from "@/server/services/events";
 import { autoAllocate, releaseAllocation, reserveAsset, reserveBulk } from "@/server/services/reservations";
 
@@ -22,6 +22,7 @@ const eventFromForm = (fd: FormData) => ({
   eventType: str(fd, "eventType"),
   description: str(fd, "description"),
   siteId: str(fd, "siteId"),
+  venueSiteId: str(fd, "venueSiteId"),
   venue: str(fd, "venue"),
   department: str(fd, "department"),
   leaderName: str(fd, "leaderName"),
@@ -79,6 +80,16 @@ export async function addRequirementAction(_p: ActionResult | null, fd: FormData
     else if (kind === "template") await applyTemplate(u, { eventId, templateId: ref });
     else await addRequirement(u, { eventId, productId: ref, quantity: qty, notes: str(fd, "notes") });
     return done(eventId, "Added to kit list");
+  });
+}
+
+export async function setVenueAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("events.manage");
+    const eventId = String(fd.get("eventId"));
+    const venue = str(fd, "venueSiteId");
+    if (!venue) throw new DomainError("Choose a venue.");
+    return done(eventId, `Held at ${await setEventVenue(u, eventId, venue)}`);
   });
 }
 

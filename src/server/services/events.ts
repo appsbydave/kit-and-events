@@ -18,6 +18,8 @@ export const eventInputSchema = z
     eventType: z.string().trim().optional().nullable(),
     description: z.string().optional().nullable(),
     siteId: z.string().uuid().optional().nullable(),
+    /** Which of our own sites it is held at; that site's built-in kit is then included. */
+    venueSiteId: z.string().uuid().optional().nullable(),
     venue: z.string().optional().nullable(),
     department: z.string().optional().nullable(),
     leaderName: z.string().optional().nullable(),
@@ -48,11 +50,11 @@ export async function createEvent(actor: Actor, raw: unknown, sql = rootSql, ext
   return inTransaction(async (tx) => {
     const ref = await nextReference(tx);
     const [e] = await tx<{ id: string }[]>`
-      INSERT INTO events (organisation_id, reference, name, event_type, description, site_id, venue, department,
+      INSERT INTO events (organisation_id, reference, name, event_type, description, site_id, venue_site_id, venue, department,
         organiser_id, leader_name, prep_start, dispatch_at, start_at, end_at, return_due, turnaround_minutes,
         notes, access_instructions, is_demo, created_by,
         external_source, external_id, external_url, external_snapshot, external_synced_at)
-      VALUES (${actor.organisationId}, ${ref}, ${v.name}, ${v.eventType ?? null}, ${v.description ?? null}, ${v.siteId ?? null},
+      VALUES (${actor.organisationId}, ${ref}, ${v.name}, ${v.eventType ?? null}, ${v.description ?? null}, ${v.siteId ?? null}, ${v.venueSiteId ?? null},
         ${v.venue ?? null}, ${v.department ?? null}, ${actor.id}, ${v.leaderName ?? null}, ${v.prepStart},
         ${v.dispatchAt ?? null}, ${v.startAt}, ${v.endAt}, ${v.returnDue}, ${v.turnaroundMinutes},
         ${v.notes ?? null}, ${v.accessInstructions ?? null}, ${v.isDemo ?? false}, ${actor.id},
@@ -79,7 +81,7 @@ export async function updateEvent(actor: Actor, eventId: string, expectedVersion
     if (["closed", "cancelled"].includes(cur.status)) throw new DomainError("Closed or cancelled events cannot be edited.", "conflict");
     await tx`
       UPDATE events SET name = ${v.name}, event_type = ${v.eventType ?? null}, description = ${v.description ?? null},
-        site_id = ${v.siteId ?? null}, venue = ${v.venue ?? null}, department = ${v.department ?? null},
+        site_id = ${v.siteId ?? null}, venue_site_id = ${v.venueSiteId ?? null}, venue = ${v.venue ?? null}, department = ${v.department ?? null},
         leader_name = ${v.leaderName ?? null}, prep_start = ${v.prepStart}, dispatch_at = ${v.dispatchAt ?? null},
         start_at = ${v.startAt}, end_at = ${v.endAt}, return_due = ${v.returnDue},
         turnaround_minutes = ${v.turnaroundMinutes}, notes = ${v.notes ?? null},
@@ -179,6 +181,38 @@ export async function addRequirement(
   }, sql);
 }
 
+/**
+ * A kit can say where it is used and where it is kept. Adding it fills in
+ * whichever of those the event doesn't have yet. The first kit on an empty list
+ * also decides where kit is collected from, because nothing depends on the old
+ * choice. The venue is a fact about the event, so it is never replaced.
+ */
+async function adoptKitSites(tx: Tx, eventId: string, kitId: string) {
+  await tx`
+    UPDATE events e SET
+      venue_site_id = coalesce(e.venue_site_id, k.venue_site_id),
+      site_id = CASE WHEN k.source_site_id IS NULL THEN e.site_id
+                     WHEN e.site_id IS NULL OR (
+                       NOT EXISTS (SELECT 1 FROM event_requirements r WHERE r.event_id = e.id)
+                       AND NOT EXISTS (SELECT 1 FROM allocations a WHERE a.event_id = e.id AND a.status <> 'released')) THEN k.source_site_id
+                     ELSE e.site_id END,
+      version = version + 1
+    FROM (SELECT venue_site_id, source_site_id FROM kits WHERE id = ${kitId}) k
+    WHERE e.id = ${eventId} AND (k.venue_site_id IS NOT NULL OR k.source_site_id IS NOT NULL)`;
+}
+
+/** Say which of our own sites an event is held at, so its built-in kit is included. */
+export async function setEventVenue(actor: Actor, eventId: string, venueSiteId: string, sql = rootSql) {
+  return inTransaction(async (tx) => {
+    await assertEditable(tx, actor, eventId);
+    const [s] = await tx`SELECT name FROM locations WHERE id = ${venueSiteId} AND organisation_id = ${actor.organisationId} AND type = 'site'`;
+    if (!s) throw new DomainError("Venue not found.", "not_found");
+    await tx`UPDATE events SET venue_site_id = ${venueSiteId}, version = version + 1 WHERE id = ${eventId}`;
+    await audit(tx, actor, "event", eventId, "venue", `Held at ${s.name}`);
+    return s.name as string;
+  }, sql);
+}
+
 /** Insert a kit (× times) as a snapshot of its current recipe. */
 export async function applyKit(actor: Actor, input: { eventId: string; kitId: string; times: number }, sql = rootSql) {
   if (!(input.times > 0) || !Number.isInteger(input.times)) throw new DomainError("Kit quantity must be a whole number above zero.");
@@ -187,6 +221,8 @@ export async function applyKit(actor: Actor, input: { eventId: string; kitId: st
     const [k] = await tx`SELECT name FROM kits WHERE id = ${input.kitId} AND organisation_id = ${actor.organisationId}`;
     if (!k) throw new DomainError("Kit not found.", "not_found");
     const lines = await expandKit(tx, actor, input.kitId, input.times, true);
+    if (!lines.length) throw new DomainError(`${k.name} is empty. Add equipment to it on the Kits page first.`);
+    await adoptKitSites(tx, input.eventId, input.kitId);
     const appId = randomUUID();
     const label = input.times > 1 ? `${k.name} ×${input.times}` : k.name;
     for (const l of lines)
@@ -213,6 +249,7 @@ export async function applyTemplate(actor: Actor, input: { eventId: string; temp
         await tx`INSERT INTO event_requirements (event_id, product_id, quantity, source, source_template_id, source_label, application_id, notes, created_by)
                  VALUES (${input.eventId}, ${it.product_id}, ${it.quantity}, 'template', ${input.templateId}, ${t.name}, ${appId}, ${it.notes}, ${actor.id})`;
       } else if (it.kit_id) {
+        await adoptKitSites(tx, input.eventId, it.kit_id);
         const lines = await expandKit(tx, actor, it.kit_id, Number(it.quantity), true);
         const label = `${t.name} › ${it.kit_name}${Number(it.quantity) > 1 ? " ×" + it.quantity : ""}`;
         for (const l of lines)
@@ -225,7 +262,34 @@ export async function applyTemplate(actor: Actor, input: { eventId: string; temp
   }, sql);
 }
 
-/** Remove requirement rows (one row, or a whole kit/template application). Does not release allocations. */
+/**
+ * Let go of reservations (not picked yet) beyond what the event still needs, for these products.
+ */
+async function releaseExcess(tx: Tx, eventId: string, productIds: string[]) {
+  const over = await tx<{ product_id: string; excess: number }[]>`
+    SELECT a.product_id, sum(a.quantity) - coalesce((SELECT sum(quantity) FROM event_requirements r
+             WHERE r.event_id = ${eventId} AND r.product_id = a.product_id AND NOT r.is_optional), 0) AS excess
+    FROM allocations a WHERE a.event_id = ${eventId} AND a.status <> 'released' AND a.product_id = ANY(${productIds}::uuid[])
+    GROUP BY a.product_id`;
+  for (const o of over) {
+    let excess = round3(Number(o.excess));
+    if (excess <= 0) continue;
+    const rows = await tx<{ id: string; quantity: number }[]>`SELECT id, quantity FROM allocations
+      WHERE event_id = ${eventId} AND product_id = ${o.product_id} AND status <> 'released' AND qty_picked = 0 ORDER BY created_at DESC FOR UPDATE`;
+    for (const a of rows) {
+      if (excess <= 0) break;
+      const q = Number(a.quantity);
+      if (q <= excess) await tx`UPDATE allocations SET status = 'released', updated_at = now(), version = version + 1 WHERE id = ${a.id}`;
+      else await tx`UPDATE allocations SET quantity = ${round3(q - excess)}, updated_at = now(), version = version + 1 WHERE id = ${a.id}`;
+      excess = round3(excess - q);
+    }
+  }
+}
+
+/**
+ * Remove requirement rows. Removing one row leaves reservations alone; taking a whole
+ * kit or template off also releases what was reserved for it and hasn't been picked.
+ */
 export async function removeRequirement(actor: Actor, input: { eventId: string; requirementId?: string; applicationId?: string }, sql = rootSql) {
   return inTransaction(async (tx) => {
     await assertEditable(tx, actor, input.eventId);
@@ -233,6 +297,7 @@ export async function removeRequirement(actor: Actor, input: { eventId: string; 
     const removed = await tx`DELETE FROM event_requirements WHERE event_id = ${input.eventId}
       AND (id = ${input.requirementId ?? null} OR application_id = ${input.applicationId ?? null}) RETURNING product_id, quantity, source_label`;
     await audit(tx, actor, "event", input.eventId, "requirement.remove", `Removed ${removed.length} requirement line(s)`, removed);
+    if (input.applicationId && !input.requirementId) await releaseExcess(tx, input.eventId, [...new Set(removed.map((r) => r.product_id as string))]);
   }, sql);
 }
 
@@ -309,6 +374,7 @@ export async function duplicateEvent(
     eventType: src.event_type,
     description: src.description,
     siteId: src.site_id,
+    venueSiteId: src.venue_site_id,
     venue: src.venue,
     department: src.department,
     leaderName: src.leader_name,

@@ -7,10 +7,11 @@ import { fmtDateTime, fmtQty } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
 import { sql } from "@/server/db";
+import { eventBuiltIn } from "@/server/services/built-in";
 import { parseRange, poolAvailability, requirementStatus } from "@/server/services/reservations";
 import {
   addRequirementAction, autoAllocateAction, cancelEventAction, confirmEventAction, duplicateEventAction,
-  releaseAllocationAction, removeRequirementAction, reservePoolAction, updateEventAction,
+  releaseAllocationAction, removeRequirementAction, reservePoolAction, setVenueAction, updateEventAction,
 } from "../actions";
 import { IssueList, ISSUE_LIST_SQL_COLUMNS, ISSUE_LIST_SQL_FROM, type IssueListRow } from "../../issues/IssueList";
 import { PickTab, ReturnsTab } from "./ops";
@@ -33,12 +34,12 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
   const sp = await searchParams;
   const tab = (typeof sp.tab === "string" ? sp.tab : "overview") as (typeof TABS)[number][0];
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [e] = await sql`SELECT e.*, e.period::text AS period_text, s.name AS site_name, u.display_name AS organiser
-                        FROM events e LEFT JOIN locations s ON s.id = e.site_id LEFT JOIN users u ON u.id = e.organiser_id
+  const [e] = await sql`SELECT e.*, e.period::text AS period_text, s.name AS site_name, v.name AS venue_site_name, u.display_name AS organiser
+                        FROM events e LEFT JOIN locations s ON s.id = e.site_id LEFT JOIN locations v ON v.id = e.venue_site_id LEFT JOIN users u ON u.id = e.organiser_id
                         WHERE e.id = ${id} AND e.organisation_id = ${user.organisationId}`;
   if (!e) notFound();
   const status = await requirementStatus(sql, user, id);
-  const totals = status.reduce((a, s) => ({ req: a.req + s.required, alloc: a.alloc + Math.min(s.allocated, s.required), short: a.short + s.shortage }), { req: 0, alloc: 0, short: 0 });
+  const totals = status.reduce((a, s) => ({ req: a.req + s.required, alloc: a.alloc + Math.min(s.allocated, s.required - s.builtIn), fixed: a.fixed + s.builtIn, short: a.short + s.shortage }), { req: 0, alloc: 0, fixed: 0, short: 0 });
   const manage = can(user, "events.manage") && !["closed", "cancelled"].includes(e.status);
   const st = EVENT_STATUS[e.status];
   // Picking and returns happen on a phone in a cupboard: keep the top of the page short there.
@@ -48,12 +49,13 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
     <>
       <PageHeader
         title={e.name}
-        subtitle={<span className={busy}>{e.reference} · {fmtDateTime(e.start_at)} – {fmtDateTime(e.end_at)}{e.venue ? ` · ${e.venue}` : ""}{e.organiser ? ` · Organiser: ${e.organiser}` : ""}</span>}
+        subtitle={<span className={busy}>{e.reference} · {fmtDateTime(e.start_at)} – {fmtDateTime(e.end_at)}{e.venue || e.venue_site_name ? ` · ${e.venue || e.venue_site_name}` : ""}{e.organiser ? ` · Organiser: ${e.organiser}` : ""}</span>}
         actions={<Badge tone={st.tone}>{st.label}</Badge>}
       />
       <div className={`flex flex-wrap gap-4 text-sm mb-4 ${busy}`}>
         <span><strong>{fmtQty(totals.req)}</strong> required</span>
         <span><strong>{fmtQty(totals.alloc)}</strong> reserved</span>
+        {totals.fixed > 0 && <span><strong>{fmtQty(totals.fixed)}</strong> built in</span>}
         <span className={totals.short ? "text-bad font-semibold" : ""}>{totals.short ? `■ ${fmtQty(totals.short)} short` : "● No shortages"}</span>
         <span className="text-muted">Reserved {fmtDateTime(parseRange(e.period_text).start)} → {fmtDateTime(parseRange(e.period_text).end)}</span>
       </div>
@@ -84,7 +86,7 @@ async function Overview({ e, manage, sites }: { e: EventRow; manage: boolean; si
       <Panel title="Details">
         <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
           {[
-            ["Event type", e.event_type], ["Equipment from", e.site_name ?? "Any site"], ["Venue", e.venue], ["Department", e.department],
+            ["Event type", e.event_type], ["Held at", e.venue_site_name], ["Equipment from", e.site_name ?? "Any site"], ["Venue or room", e.venue], ["Department", e.department],
             ["Leader", e.leader_name], ["Preparation starts", fmtDateTime(e.prep_start)], ["Dispatch", fmtDateTime(e.dispatch_at)],
             ["Due back", fmtDateTime(e.return_due)], ["Turnaround", `${e.turnaround_minutes} min`], ["Access", e.access_instructions], ["Notes", e.notes],
           ].map(([k, v]) => (
@@ -142,13 +144,16 @@ async function Overview({ e, manage, sites }: { e: EventRow; manage: boolean; si
 
 async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited<ReturnType<typeof pageUser>>; status: Awaited<ReturnType<typeof requirementStatus>>; manage: boolean }) {
   const period = parseRange(e.period_text);
-  const [lines, allocs, products, kits, templates, suggestions] = await Promise.all([
-    sql`SELECT r.id, r.quantity, r.source, r.source_label, r.application_id, r.is_optional, r.notes, p.name, p.code
+  const [lines, allocs, products, kits, templates, suggestions, fixed, venues] = await Promise.all([
+    sql`SELECT r.id, r.quantity, r.source, r.source_kit_id, r.source_label, r.application_id, r.is_optional, r.notes, p.name, p.code
         FROM event_requirements r JOIN products p ON p.id = r.product_id WHERE r.event_id = ${e.id} ORDER BY r.created_at, p.name`,
     sql`SELECT a.id, a.product_id, a.quantity, a.status, a.qty_picked, x.asset_code, location_breadcrumb(a.pool_location_id) AS pool
         FROM allocations a LEFT JOIN assets x ON x.id = a.asset_id WHERE a.event_id = ${e.id} AND a.status <> 'released' ORDER BY a.created_at`,
     manage ? sql`SELECT id, name, code FROM products WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY name` : Promise.resolve([]),
-    manage ? sql`SELECT id, name FROM kits WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY name` : Promise.resolve([]),
+    manage ? sql`SELECT k.id, k.name, k.is_standard, s.name AS source_name,
+          (SELECT count(*)::int FROM kit_components c WHERE c.kit_id = k.id) AS lines
+        FROM kits k LEFT JOIN locations s ON s.id = k.source_site_id
+        WHERE k.organisation_id = ${user.organisationId} AND NOT k.is_archived ORDER BY k.name` : Promise.resolve([]),
     manage ? sql`SELECT id, name FROM event_templates WHERE organisation_id = ${user.organisationId} AND NOT is_archived ORDER BY name` : Promise.resolve([]),
     // Accessories marked "suggest" or "optional extra" for items on this list that aren't on it yet.
     manage ? sql`SELECT pa.accessory_id, ap.name AS accessory_name, pa.mode, p.name AS for_name, sum(r.quantity) * pa.quantity AS quantity
@@ -157,6 +162,12 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
         WHERE r.event_id = ${e.id} AND pa.mode <> 'auto' AND NOT ap.is_archived
           AND NOT EXISTS (SELECT 1 FROM event_requirements x WHERE x.event_id = ${e.id} AND x.product_id = pa.accessory_id)
         GROUP BY pa.accessory_id, ap.name, pa.mode, p.name, pa.quantity ORDER BY pa.mode DESC, ap.name` : Promise.resolve([]),
+    eventBuiltIn(sql, user, e.id),
+    // Only asked when we don't know the venue: the places that have built-in kit.
+    manage && !e.venue_site_id ? sql<{ id: string; name: string }[]>`SELECT s.id, s.name FROM locations s
+        WHERE s.organisation_id = ${user.organisationId} AND s.type = 'site' AND NOT s.is_archived
+          AND EXISTS (SELECT 1 FROM built_in_stock b JOIN locations l ON l.id = b.location_id WHERE l.site_id = s.id)
+        ORDER BY s.sort_order, s.name` : Promise.resolve([]),
   ]);
   // Live availability + alternatives for each short line.
   const shortInfo = new Map<string, Awaited<ReturnType<typeof poolAvailability>>>();
@@ -167,13 +178,72 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
       SELECT a.id, a.asset_code, location_breadcrumb(a.home_location_id) AS pool, h.site_id, s.name AS site_name FROM assets a
       JOIN locations h ON h.id = a.home_location_id JOIN locations s ON s.id = h.site_id
       WHERE a.product_id = ${s.productId} AND a.retired_at IS NULL AND a.state NOT IN ('quarantined','missing')
+        AND NOT EXISTS (SELECT 1 FROM built_in_stock b WHERE b.product_id = a.product_id AND b.location_id = a.home_location_id)
         AND NOT EXISTS (SELECT 1 FROM allocations x WHERE x.asset_id = a.id AND x.status <> 'released' AND x.period && ${e.period_text}::tstzrange)
       ORDER BY a.asset_code`);
 
   const canReserve = can(user, "reservations.manage") && !["closed", "cancelled"].includes(e.status);
 
+  // One entry per time a standard kit was added, so it can be taken off again in one tap.
+  const applied = new Map<string, string[]>();
+  for (const l of lines) {
+    if (l.source !== "kit" || !l.source_kit_id || !l.application_id) continue;
+    const apps = applied.get(l.source_kit_id) ?? [];
+    if (!apps.includes(l.application_id)) applied.set(l.source_kit_id, [...apps, l.application_id]);
+  }
+  const standard = kits.filter((k) => k.is_standard);
+
   return (
     <div className="grid gap-5">
+      {standard.length > 0 && (
+        <Panel title="Standard kits">
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {standard.map((k) => {
+              const apps = applied.get(k.id) ?? [];
+              return (
+                <li key={k.id} className="border border-line rounded-lg p-3">
+                  <div className="font-semibold">{k.name}</div>
+                  <div className="text-xs text-muted mb-2">{k.lines} {k.lines === 1 ? "line" : "lines"}{k.source_name ? `, from ${k.source_name}` : ""} · <Link href={`/kits/${k.id}`} className="underline">See or change</Link></div>
+                  {apps.length ? (
+                    <div className="flex flex-wrap items-center gap-2"><Badge tone="ok">On this list{apps.length > 1 ? ` ×${apps.length}` : ""}</Badge>
+                      <ActionForm key="off" action={removeRequirementAction} submitLabel="Take it off" pendingLabel="Taking it off…" inline submitClass="btn btn-secondary">
+                        <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="applicationId" value={apps[apps.length - 1]} />
+                      </ActionForm></div>
+                  ) : (
+                    <ActionForm key="on" action={addRequirementAction} submitLabel="Add to this event" pendingLabel="Adding…" inline>
+                      <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="kind" value="kit" />
+                      <input type="hidden" name="ref" value={k.id} /><input type="hidden" name="quantity" value="1" />
+                    </ActionForm>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
+
+      {venues.length > 0 && (
+        <Panel title="Where is it?">
+          <p className="text-sm text-muted mb-2">Choose the venue and the kit built in there is included for you.</p>
+          <div className="flex flex-wrap gap-2">{venues.map((v) => (
+            <ActionForm key={v.id} action={setVenueAction} submitLabel={v.name} inline submitClass="btn btn-secondary">
+              <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="venueSiteId" value={v.id} />
+            </ActionForm>))}</div>
+        </Panel>
+      )}
+
+      {fixed.length > 0 && (
+        <details className="bg-panel border border-line rounded-xl">
+          <summary className="px-4 py-3 cursor-pointer"><span className="font-semibold">Already at {e.venue_site_name}: {fixed.length} built-in {fixed.length === 1 ? "item" : "items"}</span>
+            <span className="block text-sm text-muted">Included automatically. Nothing to reserve, pick or bring back.</span>
+            {fixed.some((f) => f.unavailable > 0) && <span className="block mt-1"><Badge tone="warn">Some of it isn&apos;t working or in place</Badge></span>}</summary>
+          <ul className="px-4 pb-3 text-sm divide-y divide-line border-t border-line">{fixed.map((f) => (
+            <li key={f.productId} className="py-2 flex flex-wrap justify-between gap-2"><Link href={`/inventory/${f.productId}`} className="hover:underline">{f.name}</Link>
+              <span className="inline-flex gap-2 items-center">{f.unavailable > 0 && <Badge tone="warn">{fmtQty(f.unavailable)} unavailable</Badge>}<span className="tabular-nums">{fmtQty(f.quantity, f.unit)}</span></span></li>))}
+          </ul>
+        </details>
+      )}
+
       <Panel title="Kit list: required vs reserved" actions={canReserve && status.some((s) => s.shortage > 0) ? (
         <ActionForm action={autoAllocateAction} submitLabel={`Reserve from ${e.site_name ?? "available stock"}`} pendingLabel="Checking availability…" inline submitClass="btn btn-secondary">
           <input type="hidden" name="eventId" value={e.id} />
@@ -184,19 +254,23 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
             <tbody>
               {status.map((s) => {
                 const pools = shortInfo.get(s.productId);
+                // Enough free where this event gets its kit: the Reserve button will cover it, so don't call it a problem.
+                const nearby = (pools ?? []).filter((p) => !p.builtIn && (!e.site_id || p.siteId === e.site_id || p.siteId === e.venue_site_id)).reduce((a, p) => a + p.free, 0);
+                const ready = nearby >= s.shortage;
                 return (
                   <tr key={s.productId}>
                     <td><Link href={`/inventory/${s.productId}`} className="font-medium hover:underline">{s.productName}</Link><div className="text-xs font-mono text-muted">{s.productCode}</div></td>
                     <td className="text-xs">{s.sources.map((x, i) => <div key={i}>{x.label}: {fmtQty(x.quantity)}</div>)}</td>
                     <td className="num">{fmtQty(s.required)}</td>
-                    <td className="num">{fmtQty(s.allocated)}</td>
+                    <td className="num">{fmtQty(s.allocated)}{s.builtIn > 0 && <div className="text-xs text-muted whitespace-nowrap">+ {fmtQty(s.builtIn)} built in</div>}</td>
                     <td className="num">{s.shortage ? <span className="text-bad font-semibold">{fmtQty(s.shortage)}</span> : "—"}</td>
                     <td className="text-xs">
-                      {s.shortage === 0 ? <Badge tone="ok">Reserved</Badge> : (
-                        <div className="space-y-1">
-                          <Badge tone="bad">Short {fmtQty(s.shortage)}</Badge>
-                          {pools?.filter((p) => p.free > 0).map((p) => {
-                            const other = !!e.site_id && p.siteId !== e.site_id;
+                      {s.shortage === 0 ? <Badge tone="ok">{s.builtIn >= s.required && s.required > 0 ? "Already there" : "Reserved"}</Badge> : (
+                        <details open={!ready}>
+                          <summary className="cursor-pointer whitespace-nowrap py-1">{ready ? <Badge tone="info">Free to reserve</Badge> : <Badge tone="bad">Short {fmtQty(s.shortage)}</Badge>}</summary>
+                          <div className="space-y-1 mt-1">
+                          {pools?.filter((p) => p.free > 0 && !p.builtIn).map((p) => {
+                            const other = !!e.site_id && p.siteId !== e.site_id && p.siteId !== e.venue_site_id;
                             return canReserve && s.trackingType !== "serialised" ? (
                               <ActionForm key={p.poolLocationId} action={reservePoolAction} submitLabel={`Reserve ${fmtQty(Math.min(p.free, s.shortage))}`} inline submitClass="btn btn-secondary !min-h-8 !py-1 !text-xs">
                                 <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="productId" value={s.productId} />
@@ -210,11 +284,12 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
                             <ActionForm key={a.id} action={reservePoolAction} submitLabel={`Reserve ${a.asset_code}`} inline submitClass="btn btn-secondary !min-h-8 !py-1 !text-xs">
                               <input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="assetId" value={a.id} />
                               <span className="text-muted">{a.pool}</span>
-                              {!!e.site_id && a.site_id !== e.site_id && (<><input type="hidden" name="otherSite" value="1" /><label className="inline-flex gap-1 items-center text-warn"><input type="checkbox" name="confirmOtherSite" /> collect from {a.site_name}</label></>)}
+                              {!!e.site_id && a.site_id !== e.site_id && a.site_id !== e.venue_site_id && (<><input type="hidden" name="otherSite" value="1" /><label className="inline-flex gap-1 items-center text-warn"><input type="checkbox" name="confirmOtherSite" /> collect from {a.site_name}</label></>)}
                             </ActionForm>
                           ))}
-                          {(!pools || pools.every((p) => p.free <= 0)) && !freeAssets.get(s.productId)?.length && <div className="text-bad">None free anywhere for this period</div>}
-                        </div>
+                          {(!pools || pools.every((p) => p.free <= 0 || p.builtIn)) && !freeAssets.get(s.productId)?.length && <div className="text-bad">None free anywhere for this period</div>}
+                          </div>
+                        </details>
                       )}
                     </td>
                   </tr>

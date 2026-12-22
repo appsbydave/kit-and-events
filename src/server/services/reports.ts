@@ -92,13 +92,14 @@ export async function runReport(actor: Actor, kind: ReportKind, params: ReportPa
     }
     case "shortages": {
       const r = await sql`
-        SELECT e.id, e.reference, e.name AS event, e.start_at, e.shortage_acknowledged_at, p.name, p.unit, r.req, coalesce(a.alloc,0) AS alloc
+        SELECT e.id, e.reference, e.name AS event, e.start_at, e.shortage_acknowledged_at, p.name, p.unit, greatest(0, r.req - coalesce(b.quantity,0)) AS req, coalesce(a.alloc,0) AS alloc
         FROM events e
         JOIN (SELECT event_id, product_id, sum(quantity) AS req FROM event_requirements WHERE NOT is_optional GROUP BY 1,2) r ON r.event_id = e.id
         LEFT JOIN (SELECT event_id, product_id, sum(quantity) AS alloc FROM allocations WHERE status <> 'released' GROUP BY 1,2) a
           ON a.event_id = r.event_id AND a.product_id = r.product_id
+        LEFT JOIN event_built_in b ON b.event_id = r.event_id AND b.product_id = r.product_id
         JOIN products p ON p.id = r.product_id
-        WHERE e.organisation_id = ${org} AND e.status NOT IN ('closed','cancelled') AND e.end_at > now() AND r.req > coalesce(a.alloc,0)
+        WHERE e.organisation_id = ${org} AND e.status NOT IN ('closed','cancelled') AND e.end_at > now() AND r.req - coalesce(b.quantity,0) > coalesce(a.alloc,0)
         ORDER BY e.start_at, p.name`;
       return {
         columns: [{ key: "event", label: "Event" }, { key: "start", label: "Starts" }, { key: "name", label: "Equipment" },

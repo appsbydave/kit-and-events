@@ -54,7 +54,8 @@ export async function homeJobs(organisationId: string, may: (perm: Permission, s
       LEFT JOIN LATERAL (
         SELECT count(*) AS short FROM (
           SELECT r.product_id, sum(r.quantity) AS req FROM event_requirements r WHERE r.event_id = e.id AND NOT r.is_optional GROUP BY 1) q
-        WHERE q.req > coalesce((SELECT sum(quantity) FROM allocations x WHERE x.event_id = e.id AND x.product_id = q.product_id AND x.status <> 'released'), 0)) s ON true
+        WHERE q.req - coalesce((SELECT b.quantity FROM event_built_in b WHERE b.event_id = e.id AND b.product_id = q.product_id), 0)
+          > coalesce((SELECT sum(quantity) FROM allocations x WHERE x.event_id = e.id AND x.product_id = q.product_id AND x.status <> 'released'), 0)) s ON true
       WHERE e.organisation_id = ${organisationId} AND e.status NOT IN ('closed', 'cancelled')
       ORDER BY e.start_at`,
     sql<{ qty: number; events: string[] }[]>`
