@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Third-party code kept as close to the original as possible.
+    "src/vendor/**",
   ]),
 ]);
 
