@@ -135,7 +135,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Redesign stage 1: St Mungo's brand colours and Lexend (`src/app/globals.css` tokens), line icons (`src/components/Icon.tsx`), dock on a computer, purple top bar on phones, Menu as an icon grid on white; Dashboard is now Home, Operations is now Pick & return
 - [x] Stage 2: Home led by the next job (`src/server/services/home.ts`): overdue returns first, then by date; then put-away, events to close and problems; only jobs the person's role allows. Tests: `tests/home.test.ts`
 - [x] Stage 3: picking and returns as tick lists on a phone (`src/components/TickRow.tsx`, `events/[id]/ops.tsx`): grouped by place, one tap to pick, untick or return, less common choices behind the item's name; finished places fold away; picking in bulk takes kit from where it actually is. Test: `tests/e2e/operations.mjs`
-- [ ] Stage 4: Inventory, Events and Locations as phone-friendly lists, filters folded away
+- [x] Stage 4: Inventory (grouped by place on a phone, table on a computer), Events and Locations as tappable lists (`ListRow` in `ui.tsx`); filters are chips under the search box that apply at once (`src/components/FilterBar.tsx`). Tests: `tests/inventory-list.test.ts`, `tests/e2e/lists.mjs`
 - [ ] Stage 5: Settings split into sections (after the Planning Center connection work)
 
 ## Phase 5: testing, refinement, deployment
