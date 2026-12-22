@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { LocationFields } from "@/components/LocationFields";
 import { PrintButton } from "@/components/PrintButton";
+import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { Badge, Empty, PageHeader, Panel, STATE_LABEL } from "@/components/ui";
 import { fmtQty } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
@@ -26,7 +27,7 @@ export default async function LocationPage({ params }: PageProps<"/locations/[id
       <PageHeader
         title={loc.name}
         subtitle={<>{loc.crumb} · {LOCATION_TYPE_LABEL[loc.type as keyof typeof LOCATION_TYPE_LABEL]}{loc.code ? ` · ${loc.code}` : ""}{loc.is_archived ? " · Archived" : ""}</>}
-        actions={<div className="flex gap-2 no-print"><Link href={`/labels?kind=locations&under=${id}`} className="btn btn-secondary">QR labels</Link><PrintButton label="Print location inventory" /></div>}
+        actions={<div className="flex flex-wrap items-start gap-2 no-print"><PrintLabelButton targets={[{ kind: "location", id }]} /><Link href={`/labels?kind=locations&under=${id}`} className="btn btn-secondary">All labels here</Link><PrintButton label="Print location inventory" /></div>}
       />
       {loc.access_instructions && <p className="mb-4 text-sm"><strong>Access:</strong> {loc.access_instructions}</p>}
       <div className="grid gap-5">

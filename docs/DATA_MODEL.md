@@ -53,6 +53,7 @@ erDiagram
 | `allocations` | Reservations + progress counters | counter CHECKs; GiST exclusion for assets; no delete |
 | `kits`, `kit_components` | Virtual kits; nested with cycle trigger | product xor child kit |
 | `built_in_stock` | Stock pools installed where they are kept; view `event_built_in` gives what is in place for each event | unique (product, location) |
+| `label_links` | Short number printed in a small label's QR code (`<app>/S/<n>`), given out on first print | exactly one of product, asset, location; unique each |
 | `event_templates`, `event_template_items` | Templates of kits/products | product xor kit |
 
 Archiving strategy: locations, products, kits, templates have `is_archived`; assets use

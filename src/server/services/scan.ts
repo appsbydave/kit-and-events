@@ -15,13 +15,15 @@ export type ScanResult =
   | { type: "product"; code: string; productId: string; productName: string; trackingType: string }
   | { type: "unknown"; code: string };
 
-/** Pull the code out of a label URL (…/scan?c=CODE) or a raw scanner string. */
+/** Pull the code out of a label URL (…/scan?c=CODE, or the short …/S/123) or a raw scanner string. */
 export function extractCode(raw: string): string {
   const s = raw.trim();
   try {
     if (/^https?:\/\//i.test(s)) {
       const c = new URL(s).searchParams.get("c");
       if (c) return c.trim();
+      const short = /^\/s\/(\d+)\/?$/i.exec(new URL(s).pathname);
+      if (short) return `S:${short[1]}`;
     }
   } catch { /* not a URL */ }
   return s;
@@ -30,6 +32,16 @@ export function extractCode(raw: string): string {
 export async function resolveCode(actor: Actor, raw: string, sql = rootSql): Promise<ScanResult> {
   const code = extractCode(raw);
   if (!code) return { type: "unknown", code };
+  const short = /^S:(\d{1,9})$/i.exec(code);
+  if (short) {
+    const [k] = await sql`SELECT k.location_id, x.asset_code, p.id AS product_id, p.name, p.code, p.tracking_type FROM label_links k
+                          LEFT JOIN assets x ON x.id = k.asset_id LEFT JOIN products p ON p.id = k.product_id
+                          WHERE k.n = ${Number(short[1])} AND k.organisation_id = ${actor.organisationId}`;
+    if (!k) return { type: "unknown", code };
+    // Equipment is looked up here, not by its code: an asset tag could be the same text.
+    if (k.product_id) return { type: "product", code: k.code, productId: k.product_id, productName: k.name, trackingType: k.tracking_type };
+    return resolveCode(actor, k.location_id ? `LOC:${k.location_id}` : k.asset_code, sql);
+  }
   const loc = /^LOC:(.+)$/i.exec(code);
   if (loc) {
     const [l] = await sql`SELECT id, type, location_breadcrumb(id) AS crumb FROM locations
