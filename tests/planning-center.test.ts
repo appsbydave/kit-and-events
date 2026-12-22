@@ -45,6 +45,8 @@ const fake: Fetch = async (url, init) => {
   state.calls.push({ url, auth: init.headers.Authorization });
   const ok = init.headers.Authorization === `Basic ${Buffer.from(`app1:${state.secret}`).toString("base64")}`;
   if (!ok) return { ok: false, status: 401, json: async () => ({}) };
+  if (url.includes("/people/v2/me")) return json({ data: { id: "1", type: "Person", attributes: {} } });
+  if (url.includes("/calendar/") && deny.has("calendar401")) return { ok: false, status: 401, json: async () => ({ errors: [{ title: "Unauthorized" }] }) };
   if ((url.includes("/services/") && deny.has("services")) || (url.includes("/calendar/") && deny.has("calendar"))) return { ok: false, status: 403, json: async () => ({}) };
   if (url.includes("/services/v2/service_types")) {
     const plan = /plans\/(\d+)/.exec(url);
@@ -148,6 +150,19 @@ describe("Planning Center import", () => {
     expect(r.notes[0]).toMatch(/can't see Planning Center Calendar/);
     deny.add("services");
     await expect(previewImport(org.admin, 800, fake)).rejects.toThrow(/Calendar or Services/);
+    deny.clear();
+  });
+
+  it("connects when the token is valid even if Calendar answers 401, and says which product it can't read", async () => {
+    const other = await makeOrg();
+    deny.add("calendar401");
+    await connect(other.admin, { appId: "app1", secret: state.secret }, fake);
+    expect((await getConnection(other.admin)).connected).toBe(true);
+    const r = await previewImport(other.admin, 800, fake);
+    expect(r.rows.every((x) => x.source === "services")).toBe(true);
+    deny.add("services");
+    const third = await makeOrg();
+    await expect(connect(third.admin, { appId: "app1", secret: state.secret }, fake)).rejects.toThrow(/accepted the token, but it can't read Calendar \(401\) or Services \(403\)/);
     deny.clear();
   });
 
