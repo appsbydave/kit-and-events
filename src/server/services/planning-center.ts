@@ -15,6 +15,7 @@ import { sql as rootSql } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { createEvent, updateEvent } from "./events";
 import type { Actor } from "./inventory";
+import { siteHasBuiltIn } from "./built-in";
 import { audit } from "./reservations";
 
 /** Planning Center's API. PLANNING_CENTER_API_URL only exists so browser tests can point at a stand-in server. */
@@ -311,13 +312,15 @@ export async function importEvents(
   const wanted = list.filter((i) => input.ids.includes(i.id));
   if (wanted.length !== input.ids.length) throw new DomainError("Some of those events are no longer in Planning Center's upcoming list. Refresh and try again.");
   const [org] = await sql<{ t: number }[]>`SELECT default_turnaround_minutes AS t FROM organisations WHERE id = ${actor.organisationId}`;
+  // Choosing one of our venues with built-in kit means the event is there; the van, say, is only where kit comes from.
+  const venueSiteId = input.siteId && (await siteHasBuiltIn(sql, actor, input.siteId)) ? input.siteId : null;
   const created: string[] = [], skipped: string[] = [];
   for (const i of wanted) {
     const [exists] = await sql`SELECT reference FROM events WHERE organisation_id = ${actor.organisationId} AND external_source = 'planning_center' AND external_id = ${i.id}`;
     if (exists) { skipped.push(`${i.name} (already ${exists.reference})`); continue; }
     const start = new Date(i.startsAt), end = new Date(i.endsAt);
     await createEvent(actor, {
-      name: i.name, siteId: input.siteId, venue: i.location, description: i.summary,
+      name: i.name, siteId: input.siteId, venueSiteId, venue: i.location, description: i.summary,
       prepStart: new Date(start.getTime() - input.prepMinutes * MIN), startAt: start, endAt: end,
       returnDue: new Date(end.getTime() + input.returnMinutes * MIN), turnaroundMinutes: org.t,
       notes: i.source === "services" ? "Imported from Planning Center Services." : "Imported from Planning Center Calendar.",
@@ -336,7 +339,7 @@ export async function updateFromPlanningCenter(actor: Actor, eventId: string, f:
   const prep = new Date(e.start_at).getTime() - new Date(e.prep_start).getTime();
   const back = new Date(e.return_due).getTime() - new Date(e.end_at).getTime();
   await updateEvent(actor, eventId, e.version, {
-    name: i.name, eventType: e.event_type, description: e.description, siteId: e.site_id, venue: i.location ?? e.venue,
+    name: i.name, eventType: e.event_type, description: e.description, siteId: e.site_id, venueSiteId: e.venue_site_id, venue: i.location ?? e.venue,
     department: e.department, leaderName: e.leader_name, prepStart: new Date(start.getTime() - prep), dispatchAt: e.dispatch_at,
     startAt: start, endAt: end, returnDue: new Date(end.getTime() + back), turnaroundMinutes: e.turnaround_minutes,
     notes: e.notes, accessInstructions: e.access_instructions,

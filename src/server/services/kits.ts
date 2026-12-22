@@ -24,6 +24,10 @@ export const kitSchema = z.object({
   code: optText,
   description: optText,
   handlingInstructions: optText,
+  /** Offered as a one-tap button on every event's kit list. */
+  isStandard: z.boolean().default(false),
+  venueSiteId: z.string().uuid().nullable().default(null),
+  sourceSiteId: z.string().uuid().nullable().default(null),
 });
 
 export const templateSchema = z.object({
@@ -44,6 +48,14 @@ async function lockKit(tx: Tx, actor: Actor, kitId: string) {
   const [k] = await tx`SELECT * FROM kits WHERE id = ${kitId} AND organisation_id = ${actor.organisationId} FOR UPDATE`;
   if (!k) throw new DomainError("Kit not found.", "not_found");
   return k;
+}
+
+async function checkSites(tx: Tx, actor: Actor, ids: (string | null)[]) {
+  for (const id of ids) {
+    if (!id) continue;
+    const [s] = await tx`SELECT 1 FROM locations WHERE id = ${id} AND organisation_id = ${actor.organisationId} AND type = 'site'`;
+    if (!s) throw new DomainError("Venue not found.", "not_found");
+  }
 }
 
 async function lockTemplate(tx: Tx, actor: Actor, templateId: string) {
@@ -67,9 +79,10 @@ async function checkProductQty(tx: Tx, actor: Actor, productId: string, qty: num
 export async function createKit(actor: Actor, raw: unknown, sql = rootSql) {
   const v = kitSchema.parse(raw);
   return inTransaction(async (tx) => {
+    await checkSites(tx, actor, [v.venueSiteId, v.sourceSiteId]);
     const [k] = await tx<{ id: string }[]>`
-      INSERT INTO kits (organisation_id, name, code, description, handling_instructions)
-      VALUES (${actor.organisationId}, ${v.name}, ${v.code}, ${v.description}, ${v.handlingInstructions}) RETURNING id`;
+      INSERT INTO kits (organisation_id, name, code, description, handling_instructions, is_standard, venue_site_id, source_site_id)
+      VALUES (${actor.organisationId}, ${v.name}, ${v.code}, ${v.description}, ${v.handlingInstructions}, ${v.isStandard}, ${v.venueSiteId}, ${v.sourceSiteId}) RETURNING id`;
     await audit(tx, actor, "kit", k.id, "create", `Created kit ${v.name}`);
     return k.id;
   }, sql);
@@ -80,7 +93,9 @@ export async function updateKit(actor: Actor, kitId: string, expectedVersion: nu
   return inTransaction(async (tx) => {
     const k = await lockKit(tx, actor, kitId);
     if (k.version !== expectedVersion) throw new DomainError("Someone else changed this kit. Reload to see their changes.", "stale");
+    await checkSites(tx, actor, [v.venueSiteId, v.sourceSiteId]);
     await tx`UPDATE kits SET name = ${v.name}, code = ${v.code}, description = ${v.description},
+             is_standard = ${v.isStandard}, venue_site_id = ${v.venueSiteId}, source_site_id = ${v.sourceSiteId},
              handling_instructions = ${v.handlingInstructions}, version = version + 1, updated_at = now() WHERE id = ${kitId}`;
     await audit(tx, actor, "kit", kitId, "update", `Edited kit ${v.name}`);
   }, sql);
@@ -106,8 +121,8 @@ export async function duplicateKit(actor: Actor, kitId: string, newName: string,
   return inTransaction(async (tx) => {
     const k = await lockKit(tx, actor, kitId);
     const [n] = await tx<{ id: string }[]>`
-      INSERT INTO kits (organisation_id, name, description, handling_instructions)
-      VALUES (${actor.organisationId}, ${name}, ${k.description}, ${k.handling_instructions}) RETURNING id`;
+      INSERT INTO kits (organisation_id, name, description, handling_instructions, venue_site_id, source_site_id)
+      VALUES (${actor.organisationId}, ${name}, ${k.description}, ${k.handling_instructions}, ${k.venue_site_id}, ${k.source_site_id}) RETURNING id`;
     const comps = await tx`SELECT * FROM kit_components WHERE kit_id = ${kitId} ORDER BY sort_order`;
     for (const c of comps) {
       const [nc] = await tx<{ id: string }[]>`
@@ -230,7 +245,7 @@ export async function kitBuildability(q: Q, actor: Actor, kitId: string, period:
   const lines = await expandKit(q, actor, kitId, 1, false);
   const perLine = await Promise.all(
     lines.map(async (l) => {
-      const pools = await poolAvailability(q, actor, l.productId, period);
+      const pools = (await poolAvailability(q, actor, l.productId, period)).filter((p) => !p.builtIn);
       const bySite = new Map<string, { siteName: string; free: number }>();
       for (const p of pools) {
         const s = bySite.get(p.siteId) ?? { siteName: p.siteName, free: 0 };

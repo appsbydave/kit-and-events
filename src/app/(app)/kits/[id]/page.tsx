@@ -32,7 +32,7 @@ export default async function KitPage({ params, searchParams }: PageProps<"/kits
   const period = { start: londonLocalToDate(`${from}T00:00`), end: londonLocalToDate(`${to}T23:59`) };
   const periodOk = period.end > period.start;
 
-  const [components, subs, products, kits, parents, templates, recentEvents, flat, build] = await Promise.all([
+  const [components, subs, products, kits, parents, templates, recentEvents, flat, build, sites] = await Promise.all([
     sql`SELECT kc.*, p.name AS product_name, p.code AS product_code, p.unit, p.allows_decimal, p.is_archived AS product_archived,
                ck.name AS child_name, ck.is_archived AS child_archived
         FROM kit_components kc LEFT JOIN products p ON p.id = kc.product_id LEFT JOIN kits ck ON ck.id = kc.child_kit_id
@@ -47,6 +47,8 @@ export default async function KitPage({ params, searchParams }: PageProps<"/kits
         WHERE r.source_kit_id = ${id} AND e.organisation_id = ${user.organisationId} ORDER BY e.id, e.start_at DESC LIMIT 10`,
     expandKit(sql, user, id, 1, true),
     periodOk ? kitBuildability(sql, user, id, period) : Promise.resolve(null),
+    sql<{ id: string; name: string }[]>`SELECT id, name FROM locations WHERE organisation_id = ${user.organisationId} AND type = 'site'
+        AND (NOT is_archived OR id = ${k.venue_site_id} OR id = ${k.source_site_id}) ORDER BY sort_order, name`,
   ]);
   const names = new Map<string, { name: string; unit: string }>(
     (await sql`SELECT id, name, unit FROM products WHERE id = ANY(${flat.map((f) => f.productId)}::uuid[])`).map((p) => [p.id, { name: p.name, unit: p.unit }]),
@@ -60,7 +62,7 @@ export default async function KitPage({ params, searchParams }: PageProps<"/kits
       <PageHeader
         title={k.name}
         subtitle={<><Link href="/kits" className="hover:underline">Kits & Templates</Link>{k.code ? ` · ${k.code}` : ""} · updated {fmtDateTime(k.updated_at)}{" "}
-          {k.is_archived && <Badge tone="off">Archived</Badge>} {k.is_demo && <Badge tone="info">Demo</Badge>}</>}
+          {k.is_standard && <Badge tone="ok">Standard kit</Badge>} {k.is_archived && <Badge tone="off">Archived</Badge>} {k.is_demo && <Badge tone="info">Demo</Badge>}</>}
       />
       <div className="grid gap-5">
         {k.description && <p className="text-sm">{k.description}</p>}
@@ -198,6 +200,11 @@ export default async function KitPage({ params, searchParams }: PageProps<"/kits
                   <Field label="Code (optional)" name="code"><input id="code" name="code" defaultValue={k.code ?? ""} className="input" /></Field>
                   <Field label="Description" name="description"><textarea id="description" name="description" defaultValue={k.description ?? ""} rows={2} className="input" /></Field>
                   <Field label="Handling instructions" name="handlingInstructions" hint="Shown to whoever packs the kit."><textarea id="handlingInstructions" name="handlingInstructions" defaultValue={k.handling_instructions ?? ""} rows={2} className="input" /></Field>
+                  <label className="text-sm flex gap-2 items-center min-h-11"><input type="checkbox" name="isStandard" defaultChecked={k.is_standard} className="size-5" /> Standard kit: show it as a button on every event&apos;s kit list</label>
+                  <Field label="Used at" name="venueSiteId" hint="Adding the kit to an event with no venue sets it to this one, which brings in the built-in kit there.">
+                    <select id="venueSiteId" name="venueSiteId" defaultValue={k.venue_site_id ?? ""} className="input"><option value="">Anywhere</option>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+                  <Field label="Kept at" name="sourceSiteId" hint="Where this kit is reserved from.">
+                    <select id="sourceSiteId" name="sourceSiteId" defaultValue={k.source_site_id ?? ""} className="input"><option value="">Any site</option>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
                 </ActionForm>
               </Panel>
             )}

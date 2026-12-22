@@ -93,7 +93,7 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
             <div className="overflow-x-auto -m-4"><table className="tbl">
               <thead><tr><th>Home location</th><th className="num">Owned (excl. damaged/missing)</th><th className="num">Ready now</th><th className="num">Out / awaiting / misplaced</th></tr></thead>
               <tbody>{pools.map((x) => (
-                <tr key={x.poolLocationId}><td>{x.poolLocationName}</td><td className="num">{fmtQty(x.capacity)}</td><td className="num">{fmtQty(x.readyNow)}</td><td className="num">{x.atRisk ? fmtQty(x.atRisk) : "—"}</td></tr>
+                <tr key={x.poolLocationId}><td>{x.poolLocationName} {x.builtIn && <Badge tone="info">Built in</Badge>}</td><td className="num">{fmtQty(x.capacity)}</td><td className="num">{fmtQty(x.readyNow)}</td><td className="num">{x.atRisk ? fmtQty(x.atRisk) : "—"}</td></tr>
               ))}</tbody>
             </table></div>
           ) : <Empty>No stock recorded yet.</Empty>}

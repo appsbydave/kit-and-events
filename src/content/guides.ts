@@ -65,10 +65,12 @@ export const GUIDES: Guide[] = [
 
 ## Build the kit list
 
-1. On the **Kit List** tab, add kits (bundles such as "Small PA") or individual items.
-2. Quantities from several kits add together into one list. The app shows anything short across all your events at the same time.
-3. Press **Confirm and reserve** when the list is ready. This holds the stock, so no other event can book the same kit. If anything is short, you'll see exactly what and from which venue.
-4. If you must go ahead short, tick to acknowledge the shortage and say why.
+1. On the **Kit List** tab, tap **Add to this event** beside a standard kit to put the whole kit on the list. **Take it off** undoes it.
+2. Kit that's built in at the venue is included for you, with nothing to reserve or pick. If the app asks where the event is, tap the venue.
+3. Add other kits (bundles such as "Small PA") or individual items.
+4. Quantities from several kits add together into one list. The app shows anything short across all your events at the same time.
+5. Press **Confirm and reserve** when the list is ready. This holds the stock, so no other event can book the same kit. If anything is short, you'll see exactly what and from which venue.
+6. If you must go ahead short, tick to acknowledge the shortage and say why.
 
 ## Print what the team needs
 
@@ -106,7 +108,7 @@ export const GUIDES: Guide[] = [
 1. **Locations**: build venues, then rooms, cupboards and shelves inside them. Each item has a **home** shelf, which is where put-away sends it back to.
 2. **Inventory → Add equipment**: tagged items (each one has its own code, like a microphone) or bulk stock (like cables or chairs). Set a minimum stock for consumables to get low-stock warnings.
 3. Bringing in a spreadsheet? Use **Import & export**. Download the template, upload your CSV and check the preview. Nothing is saved until you confirm, and existing records are never silently overwritten.
-4. **Kits & Templates**: make reusable kits ("Small PA") and event templates ("Sunday service").
+4. **Kits & Templates**: make reusable kits ("Small PA") and event templates ("Sunday service"). Tick **Standard kit** on a kit to make it a button on every event. Under **Built-in kit**, tick what is installed at each venue so nobody has to pick it.
 5. Print QR labels from an item's page or a location's page (**QR labels**, A4, 3 × 8 per sheet).
 
 ## Planning Center

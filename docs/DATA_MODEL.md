@@ -52,6 +52,7 @@ erDiagram
 | `event_requirements` | Snapshot of needs, with source kit/template label | qty > 0 |
 | `allocations` | Reservations + progress counters | counter CHECKs; GiST exclusion for assets; no delete |
 | `kits`, `kit_components` | Virtual kits; nested with cycle trigger | product xor child kit |
+| `built_in_stock` | Stock pools installed where they are kept; view `event_built_in` gives what is in place for each event | unique (product, location) |
 | `event_templates`, `event_template_items` | Templates of kits/products | product xor kit |
 
 Archiving strategy: locations, products, kits, templates have `is_archived`; assets use
