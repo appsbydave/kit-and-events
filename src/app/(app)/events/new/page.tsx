@@ -5,6 +5,7 @@ import { PageHeader, Panel } from "@/components/ui";
 import { dateToLondonLocal, londonLocalToDate } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
 import { sql } from "@/server/db";
+import { limitedSites } from "@/server/permissions";
 import { createEventAction } from "../actions";
 
 export const metadata = { title: "New event" };
@@ -27,7 +28,8 @@ export default async function NewEvent({ searchParams }: PageProps<"/events/new"
   const t = templates.find((x) => x.id === templateId);
 
   // With a template, suggest times from its defaults, starting tomorrow at 10:00 London time.
-  let v: EventValue = { turnaround_minutes: org.default_turnaround_minutes };
+  // Someone limited to one site can only create events there, so start with it chosen.
+  let v: EventValue = { site_id: limitedSites(user.grants, "events.manage")?.[0], turnaround_minutes: org.default_turnaround_minutes };
   if (t) {
     const tomorrow = londonTomorrow();
     const start = londonLocalToDate(`${tomorrow}T10:00`);

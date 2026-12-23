@@ -20,7 +20,7 @@ export default async function IssuePage({ params }: PageProps<"/issues/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [i] = await sql<Row[]>`
-    SELECT i.*, p.name AS product_name, p.unit, x.asset_code, e.name AS event_name, e.reference AS event_reference,
+    SELECT i.*, (SELECT site_id FROM locations WHERE id = coalesce(i.stock_location_id, i.home_location_id)) AS site_id, p.name AS product_name, p.unit, x.asset_code, e.name AS event_name, e.reference AS event_reference,
       a.qty_dispatched AS allocation_dispatched,
       location_breadcrumb(i.stock_location_id) AS stock_crumb, location_breadcrumb(i.home_location_id) AS home_crumb,
       r.display_name AS reporter, u.display_name AS assignee, rb.display_name AS resolver
@@ -40,8 +40,8 @@ export default async function IssuePage({ params }: PageProps<"/issues/[id]">) {
     listLocations(user),
   ]);
   const open = (OPEN_STATUSES as readonly string[]).includes(i.status);
-  const manage = open && can(user, "issues.manage");
-  const writeOff = open && can(user, "stock.adjust");
+  const manage = open && can(user, "issues.manage", i.site_id);
+  const writeOff = open && can(user, "stock.adjust", i.site_id);
   const atEvent = i.held_state === "missing" && i.allocation_id && Number(i.allocation_dispatched) > 0;
   const outcomes: Resolution[] = i.held_state === "missing" ? (atEvent ? ["written_off"] : ["found", "written_off"])
     : i.held_state === "quarantined" ? ["repaired", "no_fault", "written_off"] : ["repaired", "no_fault"];
@@ -87,7 +87,7 @@ export default async function IssuePage({ params }: PageProps<"/issues/[id]">) {
         <div className="grid gap-5 content-start no-print">
           {manage && (
             <Panel title="Update">
-              <ActionForm action={updateIssueAction} submitLabel="Save" className="grid gap-3">
+              <ActionForm keepValues action={updateIssueAction} submitLabel="Save" className="grid gap-3">
                 <input type="hidden" name="issueId" value={i.id} /><input type="hidden" name="version" value={i.version} />
                 <input type="hidden" name="productId" value={i.product_id} />{i.event_id && <input type="hidden" name="eventId" value={i.event_id} />}
                 <div className="grid grid-cols-2 gap-3">
@@ -100,7 +100,7 @@ export default async function IssuePage({ params }: PageProps<"/issues/[id]">) {
                   <option value="">Nobody</option>{users.map((u) => <option key={u.id} value={u.id}>{u.display_name}</option>)}</select></Field>
                 <Field label="Expected completion" name="expectedCompletion">
                   <input id="expectedCompletion" name="expectedCompletion" type="date" defaultValue={i.expected_completion ? new Date(i.expected_completion).toISOString().slice(0, 10) : ""} className="input" /></Field>
-                <Field label="Progress note (optional)" name="note"><input id="note" name="note" className="input" /></Field>
+                <Field label="Progress note (optional)" name="note"><input key={i.version} id="note" name="note" className="input" /></Field>
               </ActionForm>
             </Panel>
           )}

@@ -23,7 +23,7 @@ export const GUIDES: Guide[] = [
 2. Kit is grouped by the place it's kept, in walking order. Fetch each item, then tap the circle beside it. Tap it again if you ticked it by mistake.
 3. For tagged items (they have a code like MIC-01), pick the exact one listed. Or scan instead of ticking: use the scan box at the top of the tab (or **Scan with camera**). An item's tag picks that item; a box or equipment label picks everything of that kind still to pick. Scanning never sends anything out.
 4. If something isn't there or is broken, tap its name, then **Report a problem**, and say what's wrong. Don't take a substitute without telling the event manager.
-5. When everything is ticked and the kit leaves, tap **Send out everything picked**.
+5. When everything is ticked and the kit is ready to leave, tell a kit coordinator. They tap **Send out everything picked**; volunteers don't see that button.
 6. Printing a pick list doesn't change anything. Only ticking does.
 
 ## Bringing kit back
@@ -49,7 +49,7 @@ export const GUIDES: Guide[] = [
 ## If something goes wrong
 
 - Every action shows a clear message. If it says nothing was saved, try again or tell the event manager.
-- Report broken or missing kit under **Issues & Maintenance**, or with **Problem?** while picking.
+- Report broken or missing kit under **Issues & Maintenance**, or with **Report a problem** while picking.
 `,
   },
   {
@@ -79,13 +79,13 @@ export const GUIDES: Guide[] = [
 
 ## On the day and afterwards
 
-1. Volunteers pick, then you or they **Dispatch** it, which records it leaving.
-2. After the event, record returns on **Returns & Put-away**. Anything not back stays "out" and shows as overdue after the due date.
-3. Close the event when everything is back, put away, or recorded as missing or damaged. You can't close it with kit unaccounted for, unless an administrator records an exception.
+1. Volunteers pick, or you can. When the kit leaves, a kit coordinator or administrator taps **Send out everything picked** on the **Pick & Dispatch** tab. Event managers don't see that button.
+2. After the event, a volunteer or kit coordinator records what came back on **Returns & Put-away**. Anything not back stays "out" and shows as overdue after the due date.
+3. Close the event when everything is back, put away, or recorded as missing or damaged. You can't close it with kit unaccounted for, unless you write down why.
 
 ## Moving kit between venues
 
-- Use **Transfers** to send stock to another venue for a while, or permanently (which changes its home). It is marked in transit until the other end confirms receipt.
+- A kit coordinator or administrator uses **Transfers** to send stock to another venue for a while, or permanently (which changes its home). It is marked in transit until the other end confirms receipt.
 
 ## Useful reports
 
@@ -101,7 +101,7 @@ export const GUIDES: Guide[] = [
 
 1. Sign in and change the temporary password.
 2. **Settings** (the cog at the top of every page): set the name and logo under **Organisation**, and the turnaround time under **Event defaults**.
-3. **Settings → People and roles → Add a person** for each person. Give them a role: Administrator, Event manager, Kit coordinator / storekeeper, Volunteer or Read-only. A role can be limited to one venue. Add several administrators so you're never locked out.
+3. **Settings → People and roles → Add a person** for each person. Give them a role: Administrator, Event manager, Kit coordinator / storekeeper, Volunteer or Read-only. A role can be limited to one venue: the person can still look at everything, but can only change things at that venue. Add several administrators so you're never locked out.
 4. The temporary password is shown once. Pass it on securely. They must change it when they first sign in.
 
 ## Set up locations and equipment

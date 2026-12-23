@@ -23,9 +23,9 @@ export default async function TransfersPage({ searchParams }: PageProps<"/transf
   const manage = can(user, "transfers.manage");
   const productId = typeof sp.product === "string" && /^[0-9a-f-]{36}$/.test(sp.product) ? sp.product : null;
   const [rows, products, locations, users] = await Promise.all([
-    sql<Row[]>`SELECT t.*, p.name AS product_name, p.unit, x.asset_code, location_breadcrumb(t.from_location_id) AS from_crumb,
+    sql<Row[]>`SELECT t.*, f.site_id AS from_site, d.site_id AS to_site, p.name AS product_name, p.unit, x.asset_code, location_breadcrumb(t.from_location_id) AS from_crumb,
                  location_breadcrumb(t.to_location_id) AS to_crumb, u.display_name AS responsible
-               FROM transfers t JOIN products p ON p.id = t.product_id LEFT JOIN assets x ON x.id = t.asset_id LEFT JOIN users u ON u.id = t.responsible_id
+               FROM transfers t JOIN locations f ON f.id = t.from_location_id JOIN locations d ON d.id = t.to_location_id JOIN products p ON p.id = t.product_id LEFT JOIN assets x ON x.id = t.asset_id LEFT JOIN users u ON u.id = t.responsible_id
                WHERE t.organisation_id = ${user.organisationId}
                  AND (t.status IN ('planned','in_transit','received') OR coalesce(t.put_away_at, t.cancelled_at) > now() - interval '60 days')
                ORDER BY (t.status IN ('put_away','cancelled')), t.created_at DESC`,
@@ -66,7 +66,7 @@ export default async function TransfersPage({ searchParams }: PageProps<"/transf
                     <div className="text-xs text-muted">{t.put_away_at ? fmtDateTime(t.put_away_at) : t.received_at ? fmtDateTime(t.received_at) : t.dispatched_at ? fmtDateTime(t.dispatched_at) : ""}</div></td>
                   {manage && (
                     <td className="no-print">
-                      {t.status === "planned" && (<div className="grid gap-1.5">
+                      {t.status === "planned" && can(user, "transfers.manage", t.from_site) && (<div className="grid gap-1.5">
                         <ActionForm action={transferStepAction} submitLabel="Send" pendingLabel="…" inline submitClass={small}>
                           <input type="hidden" name="transferId" value={t.id} /><input type="hidden" name="step" value="dispatch" /><input type="hidden" name="idem" value={randomUUID()} />
                         </ActionForm>
@@ -75,11 +75,11 @@ export default async function TransfersPage({ searchParams }: PageProps<"/transf
                             <input type="hidden" name="transferId" value={t.id} /><input type="hidden" name="step" value="cancel" />
                             <input name="reason" required placeholder="Why" aria-label="Why cancelled" className="input !min-h-8 !py-1 text-xs" />
                           </ActionForm></details></div>)}
-                      {t.status === "in_transit" && (
+                      {t.status === "in_transit" && can(user, "transfers.manage", t.to_site) && (
                         <ActionForm action={transferStepAction} submitLabel="Received" pendingLabel="…" inline submitClass={small}>
                           <input type="hidden" name="transferId" value={t.id} /><input type="hidden" name="step" value="receive" /><input type="hidden" name="idem" value={randomUUID()} />
                         </ActionForm>)}
-                      {t.status === "received" && (
+                      {t.status === "received" && can(user, "transfers.manage", t.to_site) && (
                         <ActionForm action={transferStepAction} submitLabel="Put away" pendingLabel="…" inline submitClass={small}>
                           <input type="hidden" name="transferId" value={t.id} /><input type="hidden" name="step" value="putaway" /><input type="hidden" name="idem" value={randomUUID()} />
                           <select name="locationId" aria-label="Put away at" defaultValue={t.to_location_id} className="input !w-auto max-w-48 !min-h-8 !py-1 text-xs">

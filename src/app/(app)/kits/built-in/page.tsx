@@ -16,7 +16,7 @@ export default async function BuiltInKitPage({ searchParams }: PageProps<"/kits/
     SELECT id, name FROM locations WHERE organisation_id = ${user.organisationId} AND type = 'site' AND NOT is_archived ORDER BY sort_order, name`;
   const site = sites.find((s) => s.id === sp.site) ?? sites[0];
   const stock = site ? await siteStock(sql, user, site.id) : [];
-  const manage = can(user, "kits.manage");
+  const manage = can(user, "kits.manage", site?.id ?? null);
 
   const places: TickPlace[] = [];
   for (const s of stock) {

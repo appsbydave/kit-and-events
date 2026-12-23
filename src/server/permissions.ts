@@ -1,7 +1,8 @@
 /**
  * Role → permission matrix. Enforced on the server in every action/route via
  * `requirePermission`. UI hiding is a convenience only.
- * Site-scoped grants (user_roles.site_id) restrict a role to one site.
+ * Site-scoped grants (user_roles.site_id) restrict a role to one site: see
+ * `auth/site-access.ts` for how an action's site is worked out.
  */
 export type Role = "admin" | "event_manager" | "storekeeper" | "volunteer" | "read_only";
 
@@ -76,11 +77,29 @@ export interface RoleGrant {
   siteId: string | null;
 }
 
-/** True if any grant gives `perm`, either org-wide or for `siteId`. */
-export function hasPermission(grants: RoleGrant[], perm: Permission, siteId?: string | null): boolean {
-  return grants.some(
-    (g) => ROLE_PERMISSIONS[g.role].has(perm) && (g.siteId === null || siteId === undefined || g.siteId === siteId),
-  );
+/** Shared by every site, so a role limited to one site never gives these. */
+const ALL_SITES_ONLY: ReadonlySet<Permission> = new Set(["settings.manage", "users.manage", "data.import", "catalogue.manage"]);
+
+/** Where something is: one site, several (any of them will do), or none (null or empty). */
+export type SiteScope = string | null | readonly (string | null)[];
+
+/**
+ * True if any grant gives `perm` at `site`. Leave `site` out only to ask
+ * "anywhere at all?", for example to decide whether to show a menu entry.
+ */
+export function hasPermission(grants: RoleGrant[], perm: Permission, site?: SiteScope): boolean {
+  return grants.some((g) => {
+    if (!ROLE_PERMISSIONS[g.role].has(perm)) return false;
+    if (g.siteId === null) return true;
+    if (ALL_SITES_ONLY.has(perm)) return false;
+    return site === undefined || (typeof site === "string" ? site === g.siteId : !!site?.includes(g.siteId));
+  });
+}
+
+/** The only sites where these grants give `perm`, or null when it covers every site. */
+export function limitedSites(grants: RoleGrant[], perm: Permission): string[] | null {
+  const mine = grants.filter((g) => ROLE_PERMISSIONS[g.role].has(perm));
+  return mine.some((g) => g.siteId === null) ? null : mine.map((g) => g.siteId!);
 }
 
 export const ROLE_LABELS: Record<Role, string> = {

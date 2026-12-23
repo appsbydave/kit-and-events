@@ -22,7 +22,7 @@ export default async function StocktakePage({ params }: PageProps<"/stocktakes/[
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [s] = await sql<Row[]>`
-    SELECT s.*, location_breadcrumb(s.location_id) AS crumb, c.name AS category, u.display_name AS starter,
+    SELECT s.*, location_breadcrumb(s.location_id) AS crumb, (SELECT site_id FROM locations WHERE id = s.location_id) AS site_id, c.name AS category, u.display_name AS starter,
       sb.display_name AS submitter, rb.display_name AS reconciler
     FROM stocktakes s LEFT JOIN categories c ON c.id = s.category_id JOIN users u ON u.id = s.started_by
     LEFT JOIN users sb ON sb.id = s.submitted_by LEFT JOIN users rb ON rb.id = s.reconciled_by
@@ -54,9 +54,9 @@ export default async function StocktakePage({ params }: PageProps<"/stocktakes/[
                  AND NOT is_archived AND (${s.category_id}::uuid IS NULL OR category_id = ${s.category_id}::uuid) ORDER BY name`,
   ]);
 
-  const counting = s.status === "counting" && can(user, "stocktake.count");
-  const reconciling = s.status === "submitted" && can(user, "stocktake.reconcile");
-  const cancellable = (s.status === "counting" || s.status === "submitted") && can(user, "stocktake.reconcile");
+  const counting = s.status === "counting" && can(user, "stocktake.count", s.site_id);
+  const reconciling = s.status === "submitted" && can(user, "stocktake.reconcile", s.site_id);
+  const cancellable = (s.status === "counting" || s.status === "submitted") && can(user, "stocktake.reconcile", s.site_id);
   const uncounted = lines.filter((l) => l.counted === null).length;
   const diffs = lines.filter((l) => l.counted !== null && Number(l.counted) !== Number(l.expected));
   const groups = new Map<string, Row[]>();
@@ -79,7 +79,7 @@ export default async function StocktakePage({ params }: PageProps<"/stocktakes/[
         <Panel title={counting ? "Count" : "Counts"}>
           {lines.length ? (
             counting ? (
-              <ActionForm action={saveCountsAction} submitLabel="Save counts" className="grid gap-4">
+              <ActionForm keepValues action={saveCountsAction} submitLabel="Save counts" className="grid gap-4">
                 <input type="hidden" name="stocktakeId" value={id} />
                 <CountTable groups={groups} editable />
                 <p className="text-xs text-muted no-print">Leave a box empty if you haven&apos;t counted it yet. Saving never changes stock.</p>

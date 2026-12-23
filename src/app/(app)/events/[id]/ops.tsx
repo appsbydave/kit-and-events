@@ -228,13 +228,13 @@ function BulkForm({ eventId, kind, items, label, pending, primary = false, child
 // Pick & Dispatch tab
 // ---------------------------------------------------------------------------
 
-export async function PickTab({ e, user, status, extras }: { e: { id: string; status: string }; user: CurrentUser; status: Awaited<ReturnType<typeof requirementStatus>>; extras: Extra[] }) {
+export async function PickTab({ e, user, status, extras }: { e: { id: string; status: string; site_id: string | null; venue_site_id: string | null }; user: CurrentUser; status: Awaited<ReturnType<typeof requirementStatus>>; extras: Extra[] }) {
   const [lines, locations] = await Promise.all([eventLines(e.id), listLocations(user)]);
   const live = !["closed", "cancelled"].includes(e.status);
-  const canPick = can(user, "ops.pick") && live;
-  const canDispatch = can(user, "ops.dispatch") && live;
-  const canUnpick = can(user, "ops.pick") && e.status !== "closed";
-  const canReport = can(user, "issues.report") && live;
+  const canPick = can(user, "ops.pick", [e.site_id, e.venue_site_id]) && live;
+  const canDispatch = can(user, "ops.dispatch", [e.site_id, e.venue_site_id]) && live;
+  const canUnpick = can(user, "ops.pick", [e.site_id, e.venue_site_id]) && e.status !== "closed";
+  const canReport = can(user, "issues.report", [e.site_id, e.venue_site_id]) && live;
   const staging = locations.filter((l) => ["prep_area", "container", "vehicle", "area"].includes(l.type));
   const toSend: BulkItem[] = [
     ...lines.filter((l) => l.qty_picked > l.qty_dispatched),
@@ -391,10 +391,10 @@ export async function PickTab({ e, user, status, extras }: { e: { id: string; st
 // Returns & Put-away tab
 // ---------------------------------------------------------------------------
 
-export async function ReturnsTab({ e, user, extras }: { e: { id: string; status: string; close_exception?: string | null }; user: CurrentUser; extras: Extra[] }) {
+export async function ReturnsTab({ e, user, extras }: { e: { id: string; status: string; site_id: string | null; venue_site_id: string | null; close_exception?: string | null }; user: CurrentUser; extras: Extra[] }) {
   const [lines, locations, rec] = await Promise.all([eventLines(e.id), listLocations(user), reconciliation(sql, user, e.id)]);
-  const canReturn = can(user, "ops.return") && e.status !== "closed";
-  const canPut = can(user, "ops.putaway") && e.status !== "closed";
+  const canReturn = can(user, "ops.return", [e.site_id, e.venue_site_id]) && e.status !== "closed";
+  const canPut = can(user, "ops.putaway", [e.site_id, e.venue_site_id]) && e.status !== "closed";
   const sent = lines.filter((l) => l.qty_dispatched > 0);
   const outstanding = sent.filter((l) => out(l) > 0);
   const toPutAway = lines.filter((l) => waiting(l) > 0);
@@ -542,13 +542,13 @@ export async function ReturnsTab({ e, user, extras }: { e: { id: string; status:
       <Panel title="Close the event">
         {e.status === "closed" ? (
           <p className="text-sm">Closed.{e.close_exception && <> Exception recorded: &ldquo;{e.close_exception}&rdquo;</>}</p>
-        ) : can(user, "events.manage") ? (
+        ) : can(user, "events.manage", [e.site_id, e.venue_site_id]) ? (
           <ActionForm action={closeEventAction} submitLabel="Close event" pendingLabel="Closing…" className="grid gap-2 max-w-xl">
             <input type="hidden" name="eventId" value={e.id} />
             {rec.clean ? <p className="text-sm text-ok">● Everything is back and put away.</p> : (
               <>
-                <p className="text-sm text-warn">▲ Not everything is resolved. {can(user, "events.close_with_exception") ? "You can still close it with a written exception, which stays on the event." : "Only an authorised user can close it now."}</p>
-                {can(user, "events.close_with_exception") && <textarea name="exception" rows={2} className="input" placeholder="Why it's being closed now, and what happens to the unresolved items" aria-label="Exception note" />}
+                <p className="text-sm text-warn">▲ Not everything is resolved. {can(user, "events.close_with_exception", [e.site_id, e.venue_site_id]) ? "You can still close it with a written exception, which stays on the event." : "Only an authorised user can close it now."}</p>
+                {can(user, "events.close_with_exception", [e.site_id, e.venue_site_id]) && <textarea name="exception" rows={2} className="input" placeholder="Why it's being closed now, and what happens to the unresolved items" aria-label="Exception note" />}
               </>
             )}
           </ActionForm>

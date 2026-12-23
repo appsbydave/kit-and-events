@@ -14,6 +14,7 @@ export function ActionForm({
   pendingLabel = "Saving…",
   className = "",
   resetOnSuccess = false,
+  keepValues = false,
   submitClass = "btn btn-primary",
   inline = false,
 }: {
@@ -23,14 +24,29 @@ export function ActionForm({
   pendingLabel?: string;
   className?: string;
   resetOnSuccess?: boolean;
+  /** For forms that edit something already saved: leave what was just saved on screen. */
+  keepValues?: boolean;
   submitClass?: string;
   inline?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
+  // React resets a form after every action. That puts drop-downs and tick boxes back to
+  // how the page first loaded, so a saved change looks lost and a refused one has to be
+  // filled in again. Cancel React's reset; clear the form ourselves when that's wanted.
+  const clearing = useRef(false);
   useEffect(() => {
-    if (state?.ok && resetOnSuccess) ref.current?.reset();
-  }, [state, resetOnSuccess]);
+    const form = ref.current;
+    const onReset = (e: Event) => { if (!clearing.current) e.preventDefault(); };
+    form?.addEventListener("reset", onReset);
+    return () => form?.removeEventListener("reset", onReset);
+  }, []);
+  useEffect(() => {
+    if (!state?.ok || (keepValues && !resetOnSuccess)) return;
+    clearing.current = true;
+    ref.current?.reset();
+    clearing.current = false;
+  }, [state, resetOnSuccess, keepValues]);
   return (
     <form ref={ref} action={formAction} className={inline ? `flex flex-wrap items-center gap-2 ${className}` : className} aria-busy={pending}>
       {children}

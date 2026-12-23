@@ -20,7 +20,7 @@ export function BuiltInTicks({ siteId, places }: { siteId: string; places: TickP
       return next;
     });
   return (
-    <ActionForm action={setBuiltInAction} submitLabel="Save built-in kit" className="grid gap-4">
+    <ActionForm keepValues action={setBuiltInAction} submitLabel="Save built-in kit" className="grid gap-4">
       <input type="hidden" name="siteId" value={siteId} />
       {[...on].map((v) => <input key={v} type="hidden" name="item" value={v} />)}
       <div className="grid items-start gap-4 lg:grid-cols-2">

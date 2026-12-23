@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { num, runAction, str, type ActionResult } from "@/server/action";
-import { requirePermission } from "@/server/auth/session";
+import { requireSitePermission } from "@/server/auth/site-access";
 import { importEvents, updateFromPlanningCenter } from "@/server/services/planning-center";
 
 export async function importPcoAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("events.manage");
+    const u = await requireSitePermission("events.manage", { sites: [str(fd, "siteId")] });
     const ids = fd.getAll("ids").map(String).filter(Boolean);
     const r = await importEvents(u, {
       ids, days: num(fd, "days") ?? 90, siteId: str(fd, "siteId"),
@@ -23,7 +23,7 @@ export async function importPcoAction(_p: ActionResult | null, fd: FormData) {
 
 export async function updateFromPcoAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("events.manage");
+    const u = await requireSitePermission("events.manage", { event: fd.get("eventId") });
     const id = String(fd.get("eventId"));
     await updateFromPlanningCenter(u, id);
     revalidatePath("/events/planning-center");

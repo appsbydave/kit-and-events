@@ -37,7 +37,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Project structure (Next.js 16 App Router, TypeScript, Tailwind 4, postgres.js)
 - [x] SQL migrations + migrator (`db/migrations`, `npm run db:migrate`)
 - [x] Authentication: email/password, bcrypt, DB sessions, httpOnly cookie, login throttle
-- [x] Roles and server-side permission matrix, site-scoped grants (`src/server/permissions.ts`)
+- [x] Roles and server-side permission matrix, site-scoped grants (`src/server/permissions.ts`), enforced on every action (`src/server/auth/site-access.ts`, D-033)
 - [~] User management: CLI `npm run user:create` only. **TODO:** admin UI for users/roles (Settings)
 - [x] Hierarchical locations: create/edit/archive, tree with expand/collapse, search, breadcrumbs, contents view, cycle prevention, no deletion
 - [ ] Location photo upload, QR code per location (phase 4 labels)
@@ -176,7 +176,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 | 20 Cancellation | ✅ | "Test 20/21" + operations "Test 20" (after dispatch) |
 | 21 Duplication | ✅ | "Test 20/21" |
 | 22 Transfers | ✅ | `tests/transfers.test.ts` + `tests/e2e/transfers.mjs` |
-| 23 Permissions | 🟡 matrix + page gates; add action-level tests | `tests/permissions.test.ts` |
+| 23 Permissions | 🟡 matrix, page gates and site limits; action-level tests cover site limits only | `tests/permissions.test.ts`, `tests/site-access.test.ts`, `tests/e2e/site-limits.mjs` |
 | 24 CSV import | ✅ | `tests/imports.test.ts` + `tests/e2e/data.mjs` |
 | 25 Responsive | 🟡 manual screenshots desktop + 390px | |
 

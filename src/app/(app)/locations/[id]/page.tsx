@@ -83,9 +83,9 @@ export default async function LocationPage({ params }: PageProps<"/locations/[id
             </table></div>
           ) : <Empty>No quantity stock here.</Empty>}
         </Panel>
-        {can(user, "locations.manage") && !loc.is_archived && (
+        {can(user, "locations.manage", loc.site_id) && !loc.is_archived && (
           <Panel title="Edit location">
-            <ActionForm action={updateLocationAction} submitLabel="Save changes">
+            <ActionForm keepValues action={updateLocationAction} submitLabel="Save changes">
               <input type="hidden" name="id" value={id} />
               <LocationFields locations={all} value={{ name: loc.name, type: loc.type, parentId: loc.parent_id, code: loc.code, description: loc.description, accessInstructions: loc.access_instructions, sortOrder: loc.sort_order }} />
             </ActionForm>
