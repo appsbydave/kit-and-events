@@ -19,7 +19,8 @@ export default async function EventsPage({ searchParams }: PageProps<"/events">)
   const showPast = sp.past === "1";
   const [events, sites] = await Promise.all([
     sql`SELECT e.id, e.reference, e.name, e.status, e.start_at, e.end_at, e.prep_start, e.return_due, e.venue, e.event_type, s.name AS site_name,
-          (SELECT count(*) FROM allocations a WHERE a.event_id = e.id AND a.qty_dispatched > a.qty_returned + a.qty_consumed + a.qty_missing) AS outstanding
+          (SELECT count(*) FROM allocations a WHERE a.event_id = e.id AND a.qty_dispatched > a.qty_returned + a.qty_consumed + a.qty_missing)
+            + (SELECT count(*) FROM event_extras x WHERE x.event_id = e.id AND x.status = 'sent') AS outstanding
         FROM events e LEFT JOIN locations s ON s.id = e.site_id
         WHERE e.organisation_id = ${user.organisationId}
           AND (${status}::text IS NULL OR (${status} = 'overdue' AND e.return_due < now()) OR e.status::text = ${status})

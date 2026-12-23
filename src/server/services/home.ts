@@ -39,10 +39,13 @@ export async function homeJobs(organisationId: string, may: (perm: Permission, s
         e.start_at > now() AND e.prep_start < now() + interval '14 days' AS plan_soon,
         coalesce(a.lines, 0)::int AS lines, coalesce(a.picked, 0)::int AS picked, coalesce(a.unsent, 0)::int AS unsent,
         coalesce(a.out, 0)::int AS out, coalesce(a.sent, 0)::int AS sent, coalesce(s.short, 0)::int AS short,
-        (SELECT l.name FROM allocations n LEFT JOIN assets x ON x.id = n.asset_id
+        coalesce((SELECT l.name FROM allocations n LEFT JOIN assets x ON x.id = n.asset_id
            JOIN locations l ON l.id = coalesce(x.current_location_id, n.pool_location_id)
          WHERE n.event_id = e.id AND n.status <> 'released' AND n.qty_picked < n.quantity
-         ORDER BY location_route_key(l.id) LIMIT 1) AS next_stop
+         ORDER BY location_route_key(l.id) LIMIT 1),
+         (SELECT coalesce(l.name, x.location_text) FROM event_extras x LEFT JOIN locations l ON l.id = x.location_id
+          WHERE x.event_id = e.id AND x.status = 'needed' AND (x.location_id IS NOT NULL OR x.location_text IS NOT NULL)
+          ORDER BY location_route_key(l.id) NULLS LAST, x.created_at LIMIT 1)) AS next_stop
       FROM events e
       LEFT JOIN LATERAL (
         SELECT count(*) FILTER (WHERE status <> 'released') AS lines,
@@ -50,7 +53,9 @@ export async function homeJobs(organisationId: string, may: (perm: Permission, s
           count(*) FILTER (WHERE qty_picked > qty_dispatched) AS unsent,
           count(*) FILTER (WHERE qty_dispatched > 0) AS sent,
           count(*) FILTER (WHERE qty_dispatched > qty_returned + qty_consumed + qty_missing) AS out
-        FROM allocations WHERE event_id = e.id) a ON true
+        FROM (
+          SELECT status::text AS status, quantity, qty_picked, qty_dispatched, qty_returned, qty_consumed, qty_missing FROM allocations WHERE event_id = e.id
+          UNION ALL SELECT status, quantity, qty_picked, qty_dispatched, qty_returned, qty_consumed, qty_missing FROM event_extra_progress WHERE event_id = e.id) al) a ON true
       LEFT JOIN LATERAL (
         SELECT count(*) AS short FROM (
           SELECT r.product_id, sum(r.quantity) AS req FROM event_requirements r WHERE r.event_id = e.id AND NOT r.is_optional GROUP BY 1) q

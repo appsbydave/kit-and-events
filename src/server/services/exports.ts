@@ -76,9 +76,14 @@ export async function exportRows(actor: Actor, kind: ExportKind, sql = rootSql):
     }
     case "requirements": {
       const r = await sql`
-        SELECT e.reference, e.name AS event, e.start_at, e.end_at, e.status, p.code, p.name, r.quantity, r.source, r.source_label, r.is_optional, r.notes
+        SELECT e.reference, e.name AS event, e.start_at, e.end_at, e.status, p.code, p.name, r.quantity, r.source::text AS source, r.source_label, r.is_optional, r.notes
         FROM event_requirements r JOIN events e ON e.id = r.event_id JOIN products p ON p.id = r.product_id
-        WHERE e.organisation_id = ${org} ORDER BY e.start_at, e.reference, lower(p.name)`;
+        WHERE e.organisation_id = ${org}
+        UNION ALL
+        SELECT e.reference, e.name, e.start_at, e.end_at, e.status, NULL, x.name, x.quantity, 'one-off', NULL, false,
+          'Collect from ' || coalesce(location_breadcrumb(x.location_id), x.location_text)
+        FROM event_extras x JOIN events e ON e.id = x.event_id WHERE e.organisation_id = ${org}
+        ORDER BY start_at, reference, name`;
       out = { headers: ["event_ref", "event", "start", "end", "event_status", "code", "name", "quantity", "source", "from_kit_or_template", "optional", "notes"],
         rows: r.map((x) => [x.reference, x.event, d(x.start_at), d(x.end_at), x.status, x.code, x.name, x.quantity, x.source, x.source_label, x.is_optional ? "yes" : "no", x.notes]) };
       break;

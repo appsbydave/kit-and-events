@@ -8,6 +8,7 @@ import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
 import { sql } from "@/server/db";
 import { eventBuiltIn } from "@/server/services/built-in";
+import { eventExtras } from "@/server/services/extras";
 import { parseRange, poolAvailability, requirementStatus } from "@/server/services/reservations";
 import {
   addRequirementAction, autoAllocateAction, cancelEventAction, confirmEventAction, duplicateEventAction,
@@ -15,6 +16,7 @@ import {
 } from "../actions";
 import { IssueList, ISSUE_LIST_SQL_COLUMNS, ISSUE_LIST_SQL_FROM, type IssueListRow } from "../../issues/IssueList";
 import { QuantityStepper } from "./QuantityStepper";
+import { ExtraItems } from "./extras";
 import { PickTab, ReturnsTab } from "./ops";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw SQL row; fields documented in db/migrations/0002
@@ -41,6 +43,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
   if (!e) notFound();
   const status = await requirementStatus(sql, user, id);
   const totals = status.reduce((a, s) => ({ req: a.req + s.required, alloc: a.alloc + Math.min(s.allocated, s.required - s.builtIn), fixed: a.fixed + s.builtIn, short: a.short + s.shortage }), { req: 0, alloc: 0, fixed: 0, short: 0 });
+  const extras = await eventExtras(sql, user, id);
   const manage = can(user, "events.manage") && !["closed", "cancelled"].includes(e.status);
   const st = EVENT_STATUS[e.status];
   // Picking and returns happen on a phone in a cupboard: keep the top of the page short there.
@@ -57,6 +60,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
         <span><strong>{fmtQty(totals.req)}</strong> required</span>
         <span><strong>{fmtQty(totals.alloc)}</strong> reserved</span>
         {totals.fixed > 0 && <span><strong>{fmtQty(totals.fixed)}</strong> built in</span>}
+        {extras.length > 0 && <span><strong>{extras.length}</strong> one-off {extras.length === 1 ? "item" : "items"}</span>}
         <span className={totals.short ? "text-bad font-semibold" : ""}>{totals.short ? `■ ${fmtQty(totals.short)} short` : "● No shortages"}</span>
         <span className="text-muted">Reserved {fmtDateTime(parseRange(e.period_text).start)} → {fmtDateTime(parseRange(e.period_text).end)}</span>
       </div>
@@ -70,9 +74,9 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
         ))}
       </nav>
       {tab === "overview" && <Overview e={e} manage={manage} sites={await sql<{ id: string; name: string }[]>`SELECT id, name FROM locations WHERE organisation_id = ${user.organisationId} AND type = 'site' ORDER BY sort_order, name`} />}
-      {tab === "kit" && <KitList e={e} user={user} status={status} manage={manage} />}
-      {tab === "pick" && <PickTab e={{ id: e.id, status: e.status }} user={user} status={status} />}
-      {tab === "returns" && <ReturnsTab e={{ id: e.id, status: e.status, close_exception: e.close_exception }} user={user} />}
+      {tab === "kit" && <KitList e={e} user={user} status={status} manage={manage} extras={extras} />}
+      {tab === "pick" && <PickTab e={{ id: e.id, status: e.status }} user={user} status={status} extras={extras} />}
+      {tab === "returns" && <ReturnsTab e={{ id: e.id, status: e.status, close_exception: e.close_exception }} user={user} extras={extras} />}
       {tab === "issues" && (
         <EventIssues eventId={id} />
       )}
@@ -143,7 +147,7 @@ async function Overview({ e, manage, sites }: { e: EventRow; manage: boolean; si
   );
 }
 
-async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited<ReturnType<typeof pageUser>>; status: Awaited<ReturnType<typeof requirementStatus>>; manage: boolean }) {
+async function KitList({ e, user, status, manage, extras }: { e: EventRow; user: Awaited<ReturnType<typeof pageUser>>; status: Awaited<ReturnType<typeof requirementStatus>>; manage: boolean; extras: Awaited<ReturnType<typeof eventExtras>> }) {
   const period = parseRange(e.period_text);
   const [lines, allocs, products, kits, templates, suggestions, fixed, venues] = await Promise.all([
     sql`SELECT r.id, r.quantity, r.source, r.source_kit_id, r.source_label, r.application_id, r.is_optional, r.notes, p.name, p.code, p.unit, p.allows_decimal
@@ -266,6 +270,8 @@ async function KitList({ e, user, status, manage }: { e: EventRow; user: Awaited
           ))}</ul>
         ) : <Empty>Nothing yet. Add a kit or an item.</Empty>}
       </Panel>
+
+      {(editable || extras.length > 0) && <ExtraItems eventId={e.id} user={user} extras={extras} editable={editable} />}
 
       <Panel title="Kit list: required vs reserved" actions={canReserve && status.some((s) => s.shortage > 0) ? (
         <ActionForm action={autoAllocateAction} submitLabel={`Reserve from ${e.site_name ?? "available stock"}`} pendingLabel="Checking availability…" inline submitClass="btn btn-secondary">
