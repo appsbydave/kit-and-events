@@ -16,10 +16,10 @@ const login = async (email, pw) => {
 };
 const email = `e2e-${Date.now()}@example.org`;
 await login("demo-admin@example.org", "demo-password-123");
-await page.goto(BASE + "/settings");
+await page.goto(BASE + "/settings/people");
 await page.type("#displayName", "E2E Admin"); await page.type("#email", email);
 await page.select('select[name="role_0"]', "admin");
-for (const b of await page.$$("button")) if ((await b.evaluate((x) => x.textContent)) === "Add user") { await b.click(); break; }
+for (const b of await page.$$("button")) if ((await b.evaluate((x) => x.textContent)) === "Add person") { await b.click(); break; }
 await new Promise((r) => setTimeout(r, 2500));
 const msg = await status(); console.log("add:", msg);
 const temp = /Temporary password: (\S+)/.exec(msg)?.[1];

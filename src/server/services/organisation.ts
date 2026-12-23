@@ -15,8 +15,8 @@ const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const Settings = z.object({
   name: z.string().trim().min(1, "Enter the organisation's name.").max(120),
   appName: z.string().trim().min(1, "Enter a name for the app.").max(60),
-  defaultTurnaroundMinutes: z.coerce.number().int("Turnaround is whole minutes.").min(0).max(10080),
-});
+  defaultTurnaroundMinutes: z.coerce.number({ error: "Enter a number of minutes." }).int("Turnaround is whole minutes.").min(0).max(10080),
+}).partial();
 
 export async function getOrganisation(actor: Actor, sql = rootSql) {
   const [o] = await sql<{ name: string; app_name: string; logo_url: string | null; default_turnaround_minutes: number; is_demo: boolean }[]>`
@@ -37,6 +37,7 @@ export async function logoToDataUrl(file: { type: string; size: number; arrayBuf
   return `data:${sniffed};base64,${buf.toString("base64")}`;
 }
 
+/** Each section of Settings saves only its own fields; anything left out of `raw` keeps its value. */
 export async function updateOrganisation(
   actor: Actor,
   raw: unknown,
@@ -46,12 +47,13 @@ export async function updateOrganisation(
   const v = Settings.parse(raw);
   const before = await getOrganisation(actor, sql);
   const logoUrl = logo === null ? before.logo_url : "remove" in logo ? null : logo.set;
-  await sql`UPDATE organisations SET name = ${v.name}, app_name = ${v.appName}, default_turnaround_minutes = ${v.defaultTurnaroundMinutes},
-            logo_url = ${logoUrl}, updated_at = now() WHERE id = ${actor.organisationId}`;
+  await sql`UPDATE organisations SET name = coalesce(${v.name ?? null}, name), app_name = coalesce(${v.appName ?? null}, app_name),
+            default_turnaround_minutes = coalesce(${v.defaultTurnaroundMinutes ?? null}::int, default_turnaround_minutes),
+            logo_url = CASE WHEN ${logo === null} THEN logo_url ELSE ${logoUrl}::text END, updated_at = now() WHERE id = ${actor.organisationId}`;
   const changes: string[] = [];
-  if (before.name !== v.name) changes.push(`name "${before.name}" → "${v.name}"`);
-  if (before.app_name !== v.appName) changes.push(`app name → "${v.appName}"`);
-  if (before.default_turnaround_minutes !== v.defaultTurnaroundMinutes) changes.push(`default turnaround ${before.default_turnaround_minutes} → ${v.defaultTurnaroundMinutes} min`);
+  if (v.name !== undefined && before.name !== v.name) changes.push(`name "${before.name}" → "${v.name}"`);
+  if (v.appName !== undefined && before.app_name !== v.appName) changes.push(`app name → "${v.appName}"`);
+  if (v.defaultTurnaroundMinutes !== undefined && before.default_turnaround_minutes !== v.defaultTurnaroundMinutes) changes.push(`default turnaround ${before.default_turnaround_minutes} → ${v.defaultTurnaroundMinutes} min`);
   if (logoUrl !== before.logo_url) changes.push(logoUrl ? "logo updated" : "logo removed");
   await audit(sql, actor, "organisation", actor.organisationId, "organisation.update", changes.length ? `Settings changed: ${changes.join("; ")}` : "Settings saved (no changes)");
 }

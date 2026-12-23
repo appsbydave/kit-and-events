@@ -27,14 +27,14 @@ await page.type("#password", "demo-password-123");
 await Promise.all([page.waitForNavigation(), page.click("button[type=submit]")]);
 
 const pages = ["/", "/events", "/inventory", "/kits", "/kits/built-in", "/operations", "/scan", "/labels", "/transfers", "/stocktakes", "/locations", "/issues",
-  "/reports", "/reports/availability", "/data", "/settings", "/help", "/account", "/menu"];
+  "/reports", "/reports/availability", "/data", "/settings", "/settings/organisation", "/settings/people", "/settings/planning-center", "/settings/event-defaults", "/help", "/account", "/menu"];
 await page.goto(BASE + "/events");
 const ev = await page.$$eval("main a[href^='/events/']", (as) => as.map((a) => a.getAttribute("href")).find((h) => /^\/events\/[0-9a-f-]{36}$/.test(h)) ?? null);
 if (ev && /\/events\/[0-9a-f-]{36}/.test(ev)) pages.push(ev, `${ev}?tab=kit`, `${ev}?tab=pick`, `${ev}?tab=returns`);
 for (const p of pages) { await page.goto(BASE + p); await audit(p); }
 
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-for (const p of ["/", "/events", "/inventory", "/locations", "/scan", "/help", "/menu"]) { await page.goto(BASE + p); await audit(`${p} (phone)`); }
+for (const p of ["/", "/events", "/inventory", "/locations", "/settings", "/settings/people", "/scan", "/help", "/menu"]) { await page.goto(BASE + p); await audit(`${p} (phone)`); }
 
 // Keyboard: first Tab lands on the skip link, which moves focus to the main content.
 await page.setViewport({ width: 1366, height: 900 });

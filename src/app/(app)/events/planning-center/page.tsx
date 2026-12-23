@@ -22,7 +22,7 @@ export default async function PlanningCenterImport({ searchParams }: PageProps<"
 
   if (!conn.connected) {
     return (<>{header}<Panel><p className="text-sm">Planning Center isn&apos;t connected yet.{" "}
-      {can(user, "settings.manage") ? <>Connect it in <Link href="/settings" className="underline">Settings</Link>.</> : "Ask an administrator to connect it in Settings."}</p></Panel></>);
+      {can(user, "settings.manage") ? <>Connect it in <Link href="/settings/planning-center" className="underline">Settings</Link>.</> : "Ask an administrator to connect it in Settings."}</p></Panel></>);
   }
 
   let rows: PreviewRow[] = [];

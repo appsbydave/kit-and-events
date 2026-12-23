@@ -25,8 +25,8 @@ export async function createUserAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
     const u = await requirePermission("users.manage");
     const { password } = await createUser(u, userFromForm(fd));
-    revalidatePath("/settings");
-    return { message: `User added. Temporary password: ${password} (shown once; they'll be asked to change it when they sign in)` };
+    revalidatePath("/settings", "layout");
+    return { message: `Person added. Temporary password: ${password} (shown once; they'll be asked to change it when they sign in)` };
   });
 }
 
@@ -36,7 +36,7 @@ export async function updateUserAction(_p: ActionResult | null, fd: FormData) {
     const id = String(fd.get("userId"));
     await updateUser(u, id, userFromForm(fd));
     revalidatePath(`/settings/users/${id}`);
-    revalidatePath("/settings");
+    revalidatePath("/settings", "layout");
     return { message: "Saved" };
   });
 }
@@ -48,7 +48,7 @@ export async function setActiveAction(_p: ActionResult | null, fd: FormData) {
     const active = fd.get("active") === "1";
     await setUserActive(u, id, active);
     revalidatePath(`/settings/users/${id}`);
-    revalidatePath("/settings");
+    revalidatePath("/settings", "layout");
     return { message: active ? "Reactivated" : "Deactivated and signed out" };
   });
 }
@@ -81,9 +81,18 @@ export async function updateOrganisationAction(_p: ActionResult | null, fd: Form
     const file = fd.get("logo");
     const logo = fd.get("removeLogo") === "1" ? ({ remove: true } as const)
       : file instanceof File && file.size > 0 ? { set: await logoToDataUrl(file) } : null;
-    await updateOrganisation(u, { name: str(fd, "name"), appName: str(fd, "appName"), defaultTurnaroundMinutes: str(fd, "defaultTurnaroundMinutes") }, logo);
+    await updateOrganisation(u, { name: str(fd, "name") ?? "", appName: str(fd, "appName") ?? "" }, logo);
     revalidatePath("/", "layout");
-    return { message: "Settings saved" };
+    return { message: "Saved" };
+  });
+}
+
+export async function updateEventDefaultsAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("settings.manage");
+    await updateOrganisation(u, { defaultTurnaroundMinutes: str(fd, "defaultTurnaroundMinutes") ?? NaN }, null);
+    revalidatePath("/settings", "layout");
+    return { message: "Saved" };
   });
 }
 
@@ -91,7 +100,7 @@ export async function connectPlanningCenterAction(_p: ActionResult | null, fd: F
   return runAction(async () => {
     const u = await requirePermission("settings.manage");
     await connectPco(u, { appId: str(fd, "pcoAppId") ?? "", secret: str(fd, "pcoSecret") ?? "" });
-    revalidatePath("/settings");
+    revalidatePath("/settings", "layout");
     return { message: "Planning Center connected" };
   });
 }
@@ -100,7 +109,7 @@ export async function disconnectPlanningCenterAction() {
   return runAction(async () => {
     const u = await requirePermission("settings.manage");
     await disconnectPco(u);
-    revalidatePath("/settings");
+    revalidatePath("/settings", "layout");
     return { message: "Planning Center disconnected. Imported events are kept." };
   });
 }
