@@ -27,8 +27,8 @@ async function waitForConnection(sql: postgres.Sql) {
 }
 
 export async function migrate(url: string, log = true) {
-  const conn = databaseConnection(url);
-  const sql = postgres(conn.url, { prepare: conn.prepare, max: 1, onnotice: () => {} });
+  const { url: address, ...pooling } = databaseConnection(url);
+  const sql = postgres(address, { ...pooling, max: 1, onnotice: () => {} });
   try {
     await waitForConnection(sql);
     await sql`CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
