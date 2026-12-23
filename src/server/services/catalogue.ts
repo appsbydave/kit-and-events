@@ -94,6 +94,10 @@ export interface InventoryRow {
   misplaced: number;
   min_stock: number | null;
   sites: string | null;
+  /** Where most of it is kept (within the chosen site, if one is chosen), and how many places it is kept in altogether. */
+  place: string | null;
+  place_route: string | null;
+  places: number;
 }
 
 /**
@@ -126,13 +130,20 @@ export async function inventoryList(
         bool_or(${f.siteId ?? null}::uuid IS NULL OR h.site_id = ${f.siteId ?? null}::uuid) AS site_match
       FROM units u JOIN locations h ON h.id = u.home_location_id JOIN locations s ON s.id = h.site_id
       GROUP BY u.product_id
+    ), main_home AS (
+      SELECT DISTINCT ON (h.product_id) h.product_id, h.home_location_id, count(*) OVER (PARTITION BY h.product_id) AS places
+      FROM (SELECT product_id, home_location_id, sum(qty) AS qty FROM units GROUP BY 1, 2 HAVING sum(qty) > 0) h
+      JOIN locations l ON l.id = h.home_location_id
+      ORDER BY h.product_id, (l.site_id IS NOT DISTINCT FROM ${f.siteId ?? null}::uuid) DESC, h.qty DESC, l.name
     )
     SELECT p.id, p.name, p.code, p.tracking_type, p.unit, c.name AS category, p.min_stock,
       coalesce(a.owned,0) AS owned, coalesce(a.in_store,0) AS in_store, coalesce(a.out,0) AS out,
-      coalesce(a.awaiting,0) AS awaiting, coalesce(a.unavailable,0) AS unavailable, coalesce(a.misplaced,0) AS misplaced, a.sites
+      coalesce(a.awaiting,0) AS awaiting, coalesce(a.unavailable,0) AS unavailable, coalesce(a.misplaced,0) AS misplaced, a.sites,
+      location_breadcrumb(m.home_location_id) AS place, location_route_key(m.home_location_id) AS place_route, coalesce(m.places, 0)::int AS places
     FROM products p
     LEFT JOIN categories c ON c.id = p.category_id
     LEFT JOIN agg a ON a.product_id = p.id
+    LEFT JOIN main_home m ON m.product_id = p.id
     WHERE p.organisation_id = ${actor.organisationId}
       AND p.is_archived = ${f.archived ?? false}
       AND (${q}::text IS NULL OR lower(p.name) LIKE ${q} OR lower(p.code) LIKE ${q} OR lower(coalesce(p.barcode,'')) LIKE ${q}

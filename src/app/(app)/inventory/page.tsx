@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { ActionForm, Field } from "@/components/ActionForm";
-import { Badge, Empty, LinkButton, PageHeader, Panel } from "@/components/ui";
+import { FilterBar } from "@/components/FilterBar";
+import { Badge, Empty, LinkButton, ListRow, PageHeader, Panel, PlaceName } from "@/components/ui";
 import { fmtQty } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
 import { sql } from "@/server/db";
-import { inventoryList, listCategories } from "@/server/services/catalogue";
+import { inventoryList, listCategories, type InventoryRow } from "@/server/services/catalogue";
 import { createCategoryAction } from "./actions";
 
 export const metadata = { title: "Inventory" };
@@ -22,29 +23,41 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
     listCategories(user),
     sql<{ id: string; name: string }[]>`SELECT id, name FROM locations WHERE organisation_id = ${user.organisationId} AND type = 'site' AND NOT is_archived ORDER BY sort_order, name`,
   ]);
+  const byPlace = new Map<string, { route: string; items: InventoryRow[] }>();
+  for (const r of rows) {
+    const crumb = r.place ?? "No home yet";
+    const g = byPlace.get(crumb) ?? { route: r.place_route ?? "", items: [] };
+    g.items.push(r);
+    byPlace.set(crumb, g);
+  }
+  const places = [...byPlace].sort(([, a], [, b]) => Number(!a.route) - Number(!b.route) || a.route.localeCompare(b.route)).map(([crumb, g]) => [crumb, g.items] as const);
+  const none = <Empty>No equipment matches. {can(user, "catalogue.manage") && <Link className="underline" href="/inventory/new">Add equipment</Link>}</Empty>;
   return (
     <>
       <PageHeader
         title="Inventory"
-        subtitle={`${rows.length} equipment line${rows.length === 1 ? "" : "s"}${rows.length === 500 ? " (first 500, refine your search)" : ""}`}
+        subtitle={`${rows.length} kind${rows.length === 1 ? "" : "s"} of equipment${rows.length === 500 ? " (first 500, refine your search)" : ""}`}
         actions={can(user, "catalogue.manage") ? <LinkButton href="/inventory/new" variant="primary">New equipment</LinkButton> : null}
       />
-      <form className="no-print grid gap-2 sm:grid-cols-3 lg:grid-cols-6 mb-4 items-end" role="search">
-        <div className="field lg:col-span-2"><label htmlFor="iq">Search</label><input id="iq" name="q" defaultValue={f.q} placeholder="Name, code, asset tag, serial, barcode" className="input" /></div>
-        <div className="field"><label htmlFor="isite">Site</label>
-          <select id="isite" name="site" defaultValue={f.siteId ?? ""} className="input"><option value="">All sites</option>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
-        <div className="field"><label htmlFor="icat">Category</label>
-          <select id="icat" name="category" defaultValue={f.categoryId ?? ""} className="input"><option value="">All categories</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></div>
-        <div className="field"><label htmlFor="istatus">Status</label>
-          <select id="istatus" name="status" defaultValue={f.status ?? ""} className="input">
-            <option value="">Any</option><option value="out">Some out at events</option><option value="awaiting">Awaiting inspection/put-away</option>
-            <option value="misplaced">Not in home location</option><option value="unavailable">Damaged / missing</option><option value="low">Below minimum stock</option>
-          </select></div>
-        <div className="flex gap-2">
-          <select name="tracking" aria-label="Tracking type" defaultValue={f.tracking ?? ""} className="input"><option value="">All types</option><option value="serialised">Individual</option><option value="bulk">Quantity</option><option value="consumable">Consumable</option></select>
-          <button className="btn btn-secondary">Apply</button>
-        </div>
-      </form>
+      <FilterBar placeholder="Name, label or code" values={{ q: f.q, site: f.siteId, category: f.categoryId, status: f.status, tracking: f.tracking }} chips={[
+        { name: "site", label: "Site", any: "All sites", options: sites.map((x) => ({ value: x.id, label: x.name })) },
+        { name: "category", label: "Category", any: "All categories", options: cats.map((c) => ({ value: c.id, label: c.label })) },
+        { name: "status", label: "Status", any: "Any status", options: [
+          { value: "out", label: "Some out at events" }, { value: "awaiting", label: "Waiting to be put away" }, { value: "misplaced", label: "Not in home location" },
+          { value: "unavailable", label: "Damaged or missing" }, { value: "low", label: "Below minimum stock" }] },
+        { name: "tracking", label: "Type", any: "All types", options: Object.entries(TRACK).map(([value, label]) => ({ value, label })) },
+      ]} />
+      {/* On a phone: one list per place, in walking order. */}
+      <div className="grid gap-5 md:hidden">
+        {places.map(([crumb, items]) => (
+          <section key={crumb}>
+            <h2 className="mb-2 font-medium"><PlaceName crumb={crumb} /></h2>
+            <ul className="list-card">{items.map((r) => <PhoneRow key={r.id} r={r} />)}</ul>
+          </section>
+        ))}
+        {!rows.length && <Panel>{none}</Panel>}
+      </div>
+      <div className="hidden md:block">
       <Panel>
         {rows.length ? (
           <div className="overflow-x-auto -m-4">
@@ -72,8 +85,9 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
               </tbody>
             </table>
           </div>
-        ) : <Empty>No equipment matches. {can(user, "catalogue.manage") && <Link className="underline" href="/inventory/new">Add equipment</Link>}</Empty>}
+        ) : none}
       </Panel>
+      </div>
       {can(user, "catalogue.manage") && (
         <Panel title="Add category" className="mt-5 no-print">
           <ActionForm action={createCategoryAction} submitLabel="Add category" resetOnSuccess className="grid gap-3 sm:grid-cols-2">
@@ -85,5 +99,23 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
         </Panel>
       )}
     </>
+  );
+}
+
+/** The number people want is how many they can take now; anything else worth knowing goes underneath. */
+function PhoneRow({ r }: { r: InventoryRow }) {
+  const n = (v: number | string | null) => Number(v);
+  const others = r.places - 1;
+  return (
+    <ListRow href={`/inventory/${r.id}`} icon="box" title={r.name}
+      detail={<>{r.category ?? TRACK[r.tracking_type]}{others > 0 && `, +${others} other place${others === 1 ? "" : "s"}`}</>}
+      aside={<>
+        <span><strong className="block text-lg font-medium leading-tight text-ink">{fmtQty(r.in_store)}</strong> {r.unit !== "each" && `${r.unit}, `}in store</span>
+        {n(r.out) > 0 && <span>{fmtQty(r.out)} out</span>}
+        {n(r.awaiting) > 0 && <Badge tone="warn">{fmtQty(r.awaiting)} to put away</Badge>}
+        {n(r.unavailable) > 0 && <Badge tone="bad">{fmtQty(r.unavailable)} damaged or missing</Badge>}
+        {n(r.misplaced) > 0 && <Badge tone="warn">{fmtQty(r.misplaced)} misplaced</Badge>}
+        {r.min_stock !== null && n(r.in_store) < n(r.min_stock) && <Badge tone="warn">Low stock</Badge>}
+      </>} />
   );
 }

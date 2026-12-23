@@ -51,6 +51,9 @@ main p a { overflow-wrap: anywhere; }
 .tbl tbody tr:hover { background: var(--color-canvas); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
+.list-card { overflow: hidden; border: 1px solid var(--color-line); border-radius: 0.75rem; background: var(--color-panel); }
+.list-card > li + li { border-top: 1px solid var(--color-line); }
+
 .field { display: flex; flex-direction: column; gap: 0.25rem; }
 .field label { font-size: 0.85rem; font-weight: 600; }
 .field .hint { font-size: 0.78rem; color: var(--color-muted); }
@@ -64,6 +67,11 @@ main p a { overflow-wrap: anywhere; }
 .btn-secondary:hover { background: var(--color-canvas); }
 .btn-danger { background: #fff; color: var(--color-bad); border-color: #e2a8a8; }
 .btn:disabled { opacity: 0.55; cursor: progress; }
+
+/* Filter chips above lists: a native drop-down shaped like a pill, dark when it is filtering. */
+.chip { display: inline-flex; align-items: center; min-height: 2.75rem; max-width: 100%; field-sizing: content; padding: 0.5rem 1rem; border: 1px solid var(--color-control); border-radius: 999px; background-color: #fff; color: var(--color-ink); font-size: 0.9rem; cursor: pointer; text-overflow: ellipsis; }
+.chip-on { background-color: var(--color-brand-dark); border-color: var(--color-brand-dark); color: #fff; }
+.chip option { background: #fff; color: var(--color-ink); }
 
 .print-only { display: none; }
 

@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { Badge, EVENT_STATUS, Empty, LinkButton, PageHeader, Panel } from "@/components/ui";
+import { FilterBar } from "@/components/FilterBar";
+import { Badge, EVENT_STATUS, Empty, LinkButton, ListRow, PageHeader, Panel } from "@/components/ui";
 import { fmtDay, fmtTime } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
@@ -35,45 +35,45 @@ export default async function EventsPage({ searchParams }: PageProps<"/events">)
   // Agenda: group by day of event start.
   const groups = new Map<string, typeof shown>();
   for (const e of shown) groups.set(fmtDay(e.start_at), [...(groups.get(fmtDay(e.start_at)) ?? []), e]);
+  const manage = can(user, "events.manage");
+  const importLink = <LinkButton href="/events/planning-center">Import from Planning Center</LinkButton>;
   return (
     <>
-      <PageHeader title="Events" subtitle="Agenda view. Equipment preparation and return times are shown for each event."
-        actions={can(user, "events.manage") ? <><LinkButton href="/events/planning-center">Import from Planning Center</LinkButton><LinkButton href="/events/new" variant="primary">Create event</LinkButton></> : null} />
-      <form className="no-print grid gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 mb-4 items-end" role="search">
-        <div className="field 2xl:col-span-2"><label htmlFor="eq">Search</label><input id="eq" name="q" defaultValue={q ?? ""} className="input" placeholder="Name, reference, venue" /></div>
-        <div className="field"><label htmlFor="es">Status</label>
-          <select id="es" name="status" defaultValue={status ?? ""} className="input"><option value="">Any</option><option value="overdue">Overdue returns</option>
-            {Object.entries(EVENT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
-        <div className="field"><label htmlFor="esite">Site</label>
-          <select id="esite" name="site" defaultValue={site ?? ""} className="input"><option value="">All sites</option>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
-        <div className="field"><label htmlFor="efrom">From</label><input id="efrom" name="from" type="date" defaultValue={from ?? ""} className="input" /></div>
-        <div className="flex gap-2 items-end">
-          <div className="field flex-1"><label htmlFor="eto">To</label><input id="eto" name="to" type="date" defaultValue={to ?? ""} className="input" /></div>
-          <button className="btn btn-secondary">Apply</button>
+      <PageHeader title="Events" subtitle={`${shown.length} event${shown.length === 1 ? "" : "s"}${showPast || from ? "" : " coming up or still open"}`}
+        actions={manage ? <><span className="max-md:hidden">{importLink}</span><LinkButton href="/events/new" variant="primary">Create event</LinkButton></> : null} />
+      <FilterBar placeholder="Name, reference or venue" values={{ q: q ?? undefined, status: status ?? undefined, site: site ?? undefined }}
+        chips={[
+          { name: "status", label: "Status", any: "Any status", options: [{ value: "overdue", label: "Overdue returns" }, ...Object.entries(EVENT_STATUS).map(([value, v]) => ({ value, label: v.label }))] },
+          { name: "site", label: "Site", any: "All sites", options: sites.map((x) => ({ value: x.id, label: x.name })) },
+        ]}
+        moreLabel="Dates" moreActive={!!(from || to || showPast)}>
+        <div className="grid gap-3 sm:grid-cols-2" key={`${from}${to}${showPast}`}>
+          <div className="field"><label htmlFor="efrom">From</label><input id="efrom" name="from" type="date" defaultValue={from ?? ""} className="input" /></div>
+          <div className="field"><label htmlFor="eto">To</label><input id="eto" name="to" type="date" defaultValue={to ?? ""} className="input" /></div>
+          <label className="flex min-h-11 items-center gap-2.5"><input type="checkbox" name="past" value="1" defaultChecked={showPast} className="h-5 w-5" /> Include past events</label>
         </div>
-        <label className="text-sm inline-flex gap-1 items-center"><input type="checkbox" name="past" value="1" defaultChecked={showPast} /> Include past events</label>
-      </form>
-      <Panel>
-        {groups.size ? [...groups.entries()].map(([day, list]) => (
-          <div key={day} className="mb-4 last:mb-0">
-            <h2 className="text-sm font-semibold text-muted border-b border-line pb-1 mb-1">{day}</h2>
-            <ul className="divide-y divide-line">
-              {list.map((e) => (
-                <li key={e.id} className="py-2 grid sm:grid-cols-[6rem_1fr_auto] gap-x-4 gap-y-1 items-start">
-                  <div className="tabular-nums text-sm">{fmtTime(e.start_at)}–{fmtTime(e.end_at)}</div>
-                  <div>
-                    <Link href={`/events/${e.id}`} className="font-medium hover:underline">{e.name}</Link>
-                    <div className="text-xs text-muted">{e.reference}{e.event_type ? ` · ${e.event_type}` : ""}{e.venue ? ` · ${e.venue}` : ""}{e.site_name ? ` · from ${e.site_name}` : ""}</div>
-                    <div className="text-xs text-muted">Prep {fmtDay(e.prep_start)} {fmtTime(e.prep_start)} · Due back {fmtDay(e.return_due)} {fmtTime(e.return_due)}</div>
-                  </div>
-                  <div className="space-x-1"><Badge tone={EVENT_STATUS[e.status].tone}>{EVENT_STATUS[e.status].label}</Badge>
-                    {Number(e.outstanding) > 0 && new Date(e.return_due) < new Date() && <Badge tone="bad">Overdue return</Badge>}</div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )) : <Empty>No events match.</Empty>}
-      </Panel>
+      </FilterBar>
+      {groups.size ? (
+        <div className="grid gap-5">
+          {[...groups.entries()].map(([day, list]) => (
+            <section key={day}>
+              <h2 className="mb-2 font-medium">{day}</h2>
+              <ul className="list-card">
+                {list.map((e) => (
+                  <ListRow key={e.id} href={`/events/${e.id}`} icon="calendar" title={e.name}
+                    detail={<>
+                      <span className="block">{fmtTime(e.start_at)} to {fmtDay(e.end_at) === day ? "" : `${fmtDay(e.end_at)}, `}{fmtTime(e.end_at)}{e.venue ? `, ${e.venue}` : ""}</span>
+                      <span className="hidden md:block">{e.reference}{e.event_type ? ` · ${e.event_type}` : ""}{e.site_name ? ` · from ${e.site_name}` : ""} · Prep {fmtDay(e.prep_start)} {fmtTime(e.prep_start)} · Due back {fmtDay(e.return_due)} {fmtTime(e.return_due)}</span>
+                      <span className="mt-1.5 flex flex-wrap gap-1.5"><Badge tone={EVENT_STATUS[e.status].tone}>{EVENT_STATUS[e.status].label}</Badge>
+                        {Number(e.outstanding) > 0 && new Date(e.return_due) < new Date() && <Badge tone="bad">Overdue return</Badge>}</span>
+                    </>} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : <Panel><Empty>No events match.</Empty></Panel>}
+      {manage && <div className="mt-5 md:hidden">{importLink}</div>}
     </>
   );
 }

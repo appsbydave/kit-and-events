@@ -34,7 +34,7 @@ if (ev && /\/events\/[0-9a-f-]{36}/.test(ev)) pages.push(ev, `${ev}?tab=kit`, `$
 for (const p of pages) { await page.goto(BASE + p); await audit(p); }
 
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-for (const p of ["/", "/events", "/scan", "/help", "/menu"]) { await page.goto(BASE + p); await audit(`${p} (phone)`); }
+for (const p of ["/", "/events", "/inventory", "/locations", "/scan", "/help", "/menu"]) { await page.goto(BASE + p); await audit(`${p} (phone)`); }
 
 // Keyboard: first Tab lands on the skip link, which moves focus to the main content.
 await page.setViewport({ width: 1366, height: 900 });

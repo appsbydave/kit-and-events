@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Icon, type IconName } from "@/components/Icon";
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
@@ -49,6 +50,35 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="text-sm text-muted py-6 text-center">{children}</p>;
+}
+
+/** One tappable line in a list: put these inside `<ul className="list-card">`. */
+export function ListRow({ href, icon, title, detail, aside, indent = 0 }: { href: string; icon: IconName; title: ReactNode; detail?: ReactNode; aside?: ReactNode; indent?: number }) {
+  return (
+    <li>
+      <Link href={href} className="flex min-h-16 items-center gap-3 px-4 py-2.5 hover:bg-canvas" style={indent ? { paddingLeft: `${1 + indent * 1.25}rem` } : undefined}>
+        <Icon name={icon} className="h-5 w-5 text-brand" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{title}</span>
+          {detail && <span className="block text-sm text-muted">{detail}</span>}
+        </span>
+        {aside && <span className="flex shrink-0 flex-col items-end gap-1 text-right text-sm text-muted">{aside}</span>}
+        <Icon name="chevron" className="h-4 w-4 text-muted" />
+      </Link>
+    </li>
+  );
+}
+
+/** "Site → Room → Shelf" as a heading: the place itself large, what it's inside small above it. */
+export function PlaceName({ crumb }: { crumb: string }) {
+  const parts = crumb.split(" → ");
+  const name = parts.pop();
+  return (
+    <>
+      {parts.length > 0 && <span className="block text-xs font-normal text-muted">{parts.join(" → ")}<span className="sr-only"> → </span></span>}
+      {name}
+    </>
+  );
 }
 
 export function LinkButton({ href, children, variant = "secondary" }: { href: string; children: ReactNode; variant?: "primary" | "secondary" }) {

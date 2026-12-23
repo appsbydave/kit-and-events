@@ -4,7 +4,7 @@ import { Fragment, type ReactNode } from "react";
 import { ActionForm } from "@/components/ActionForm";
 import { Icon } from "@/components/Icon";
 import { TickRow } from "@/components/TickRow";
-import { Badge, Empty, Panel } from "@/components/ui";
+import { Badge, Empty, Panel, PlaceName } from "@/components/ui";
 import { fmtQty } from "@/lib/format";
 import type { CurrentUser } from "@/server/auth/session";
 import { can } from "@/server/auth/session";
@@ -112,15 +112,12 @@ interface Row { key: string; done: boolean; node: ReactNode }
 function PlaceGroup({ crumb, rows, doneWord, bulk }: { crumb: string; rows: Row[]; doneWord: string; bulk?: ReactNode }) {
   const done = rows.filter((r) => r.done).length;
   const all = done === rows.length;
-  const parts = crumb.split(" → ");
-  const name = parts.pop();
   return (
     <details open={!all} className="group min-w-0">
       <summary className={`flex min-h-12 cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden ${all ? "rounded-xl border border-line bg-panel px-4 group-open:rounded-b-none" : ""}`}>
         <Icon name={all ? "tick" : "pin"} className={`h-5 w-5 ${all ? "text-ok" : "text-brand"}`} />
         <h2 className="min-w-0 flex-1 py-1.5 font-medium">
-          {parts.length > 0 && <span className="block text-xs font-normal text-muted">{parts.join(" → ")}<span className="sr-only"> → </span></span>}
-          {name}
+          <PlaceName crumb={crumb} />
         </h2>
         <span className="whitespace-nowrap text-sm text-muted">{all ? `${rows.length > 1 ? "All " : ""}${rows.length} ${doneWord}` : `${done} of ${rows.length}`}</span>
         <Icon name="chevron" className="h-4 w-4 text-muted transition-transform group-open:rotate-90" />
