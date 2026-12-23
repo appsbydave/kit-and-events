@@ -19,7 +19,10 @@ async function waitForConnection(sql: postgres.Sql) {
       await sql`SELECT 1`;
       return;
     } catch (e) {
-      if (attempt >= 13 || !String((e as Error).message).includes("EMAXCONNSESSION")) throw e;
+      // 57014: the pooler can hand over a connection where someone else's stuck query has just been
+      // cancelled, and we get their "statement timeout" (23/12/2026). SELECT 1 itself never takes that long.
+      const busy = String((e as Error).message).includes("EMAXCONNSESSION") || (e as { code?: string }).code === "57014";
+      if (attempt >= 13 || !busy) throw e;
       console.log("database busy, trying again in 5 seconds");
       await new Promise((r) => setTimeout(r, 5000));
     }
