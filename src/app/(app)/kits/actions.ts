@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { runAction, num, str, type ActionResult } from "@/server/action";
 import { requirePermission } from "@/server/auth/session";
+import { requireSitePermission } from "@/server/auth/site-access";
 import { DomainError } from "@/server/errors";
 import { setSiteBuiltIn } from "@/server/services/built-in";
 import {
@@ -146,7 +147,7 @@ export async function substituteAction(_p: ActionResult | null, fd: FormData) {
 /** Ticked values are "<product id>:<location id>". */
 export async function setBuiltInAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("kits.manage");
+    const u = await requireSitePermission("kits.manage", { location: fd.get("siteId") });
     const items = fd.getAll("item").map((v) => {
       const [productId, locationId] = String(v).split(":");
       return { productId, locationId };

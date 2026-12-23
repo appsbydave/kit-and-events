@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { runAction, num, str, type ActionResult } from "@/server/action";
-import { requirePermission } from "@/server/auth/session";
+import { requireSitePermission } from "@/server/auth/site-access";
 import { DomainError } from "@/server/errors";
 import {
   moveIssueStock, reportIssue, reportPickProblem, resolveIssue, updateIssue, RESOLUTIONS, type IssueKind, type Resolution, type Severity,
@@ -23,10 +23,10 @@ const refresh = (fd: FormData) => {
 export async function reportIssueAction(_p: ActionResult | null, fd: FormData) {
   let goTo: string | null = null;
   const r = await runAction(async () => {
-    const u = await requirePermission("issues.report");
     const stock = str(fd, "stock") ?? "";
     const [kind, rest = ""] = stock.split(":");
     const [home, current] = rest.split("|");
+    const u = await requireSitePermission("issues.report", kind === "asset" ? { asset: rest } : { location: current || home });
     const res = await reportIssue(u, {
       productId: String(fd.get("productId")),
       assetId: kind === "asset" ? rest : null,
@@ -51,7 +51,7 @@ export async function reportIssueAction(_p: ActionResult | null, fd: FormData) {
 /** Report from the event pick list: item missing or found damaged before picking. */
 export async function pickProblemAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("issues.report");
+    const u = await requireSitePermission("issues.report", { allocation: fd.get("allocationId") });
     const res = await reportPickProblem(u, {
       allocationId: String(fd.get("allocationId")),
       kind: (str(fd, "kind") ?? "missing") as IssueKind,
@@ -68,7 +68,7 @@ export async function pickProblemAction(_p: ActionResult | null, fd: FormData) {
 
 export async function updateIssueAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("issues.manage");
+    const u = await requireSitePermission("issues.manage", { issue: fd.get("issueId") });
     await updateIssue(u, {
       issueId: String(fd.get("issueId")),
       version: Number(fd.get("version")),
@@ -86,7 +86,7 @@ export async function updateIssueAction(_p: ActionResult | null, fd: FormData) {
 
 export async function moveIssueStockAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("issues.manage");
+    const u = await requireSitePermission("issues.manage", { issue: fd.get("issueId") });
     await moveIssueStock(u, { issueId: String(fd.get("issueId")), toLocationId: String(fd.get("toLocationId")), idempotencyKey: str(fd, "idem") });
     revalidatePath(`/issues/${fd.get("issueId")}`);
     refresh(fd);
@@ -98,7 +98,7 @@ export async function resolveIssueAction(_p: ActionResult | null, fd: FormData) 
   return runAction(async () => {
     const outcome = str(fd, "outcome") as Resolution;
     // Writing off removes stock from the inventory: that needs stock adjustment rights.
-    const u = await requirePermission(outcome === "written_off" ? "stock.adjust" : "issues.manage");
+    const u = await requireSitePermission(outcome === "written_off" ? "stock.adjust" : "issues.manage", { issue: fd.get("issueId") });
     if (!RESOLUTIONS.includes(outcome)) throw new DomainError("Choose an outcome.");
     const r = await resolveIssue(u, {
       issueId: String(fd.get("issueId")), outcome, notes: str(fd, "notes") ?? "", toLocationId: str(fd, "toLocationId"), idempotencyKey: str(fd, "idem"),

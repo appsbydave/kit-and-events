@@ -5,6 +5,7 @@ import { fmtDateTime, fmtDay } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
 import { sql } from "@/server/db";
+import { limitedSites } from "@/server/permissions";
 import { isDomainError } from "@/server/errors";
 import { getConnection, previewImport, type PreviewRow } from "@/server/services/planning-center";
 import { importPcoAction, updateFromPcoAction } from "./actions";
@@ -70,7 +71,7 @@ export default async function PlanningCenterImport({ searchParams }: PageProps<"
               </fieldset>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Equipment comes from (site)" name="siteId">
-                  <select id="siteId" name="siteId" className="input"><option value="">Decide later</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+                  <select id="siteId" name="siteId" className="input" defaultValue={limitedSites(user.grants, "events.manage")?.[0] ?? ""}><option value="">Decide later</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
                 <Field label="Preparation starts (minutes before)" name="prepMinutes"><input id="prepMinutes" name="prepMinutes" type="number" min="0" defaultValue={60} className="input" /></Field>
                 <Field label="Equipment due back (minutes after)" name="returnMinutes"><input id="returnMinutes" name="returnMinutes" type="number" min="0" defaultValue={60} className="input" /></Field>
               </div>

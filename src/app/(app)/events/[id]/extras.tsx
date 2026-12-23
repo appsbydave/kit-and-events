@@ -44,7 +44,7 @@ export async function ExtraItems({ eventId, user, extras, editable }: { eventId:
             {editable && x.status === "needed" && (
               <details>
                 <summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm underline">Change<span className="sr-only"> {x.name}</span></summary>
-                <ActionForm action={updateExtraAction} submitLabel="Save changes" className="pb-2" submitClass="btn btn-secondary">
+                <ActionForm keepValues action={updateExtraAction} submitLabel="Save changes" className="pb-2" submitClass="btn btn-secondary">
                   <input type="hidden" name="eventId" value={eventId} /><input type="hidden" name="extraId" value={x.id} />
                   <Fields id={x.id} x={x} />
                 </ActionForm>

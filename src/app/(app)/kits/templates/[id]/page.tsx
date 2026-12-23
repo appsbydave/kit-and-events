@@ -59,7 +59,7 @@ export default async function TemplatePage({ params }: PageProps<"/kits/template
                     <td className="no-print">
                       <details><summary className="cursor-pointer text-sm text-info">Edit</summary>
                         <div className="grid gap-2 mt-2 min-w-64">
-                          <ActionForm action={updateTemplateItemAction} submitLabel="Save line" className="grid gap-2" submitClass={small}>
+                          <ActionForm keepValues action={updateTemplateItemAction} submitLabel="Save line" className="grid gap-2" submitClass={small}>
                             <input type="hidden" name="templateId" value={id} /><input type="hidden" name="itemId" value={i.id} />
                             <Field label="Quantity" name={`q-${i.id}`}><input id={`q-${i.id}`} name="quantity" type="number" min="0" step={i.allows_decimal ? "any" : "1"} defaultValue={Number(i.quantity)} className="input" required /></Field>
                             <Field label="Notes" name={`n-${i.id}`}><input id={`n-${i.id}`} name="notes" defaultValue={i.notes ?? ""} className="input" /></Field>
@@ -101,7 +101,7 @@ export default async function TemplatePage({ params }: PageProps<"/kits/template
           {can(user, "kits.manage") && (
             <Panel title="Template details">
               {manage && (
-                <ActionForm action={updateTemplateAction} submitLabel="Save details" className="grid gap-2">
+                <ActionForm keepValues action={updateTemplateAction} submitLabel="Save details" className="grid gap-2">
                   <input type="hidden" name="templateId" value={id} /><input type="hidden" name="version" value={t.version} />
                   <Field label="Name" name="name"><input id="name" name="name" defaultValue={t.name} className="input" required /></Field>
                   <Field label="Event type" name="eventType"><input id="eventType" name="eventType" defaultValue={t.event_type ?? ""} className="input" /></Field>

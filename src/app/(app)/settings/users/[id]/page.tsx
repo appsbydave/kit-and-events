@@ -29,7 +29,7 @@ export default async function UserPage({ params }: PageProps<"/settings/users/[i
           {!u.is_active && <Badge tone="off">Deactivated</Badge>}</>} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title="Details and roles">
-          <ActionForm action={updateUserAction} submitLabel="Save" className="grid gap-2">
+          <ActionForm keepValues action={updateUserAction} submitLabel="Save" className="grid gap-2">
             <input type="hidden" name="userId" value={id} />
             <Field label="Name" name="displayName"><input id="displayName" name="displayName" defaultValue={u.display_name} className="input" required /></Field>
             <Field label="Email (used to sign in)" name="email"><input id="email" name="email" type="email" defaultValue={u.email} className="input" required /></Field>

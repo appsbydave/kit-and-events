@@ -44,7 +44,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
   const status = await requirementStatus(sql, user, id);
   const totals = status.reduce((a, s) => ({ req: a.req + s.required, alloc: a.alloc + Math.min(s.allocated, s.required - s.builtIn), fixed: a.fixed + s.builtIn, short: a.short + s.shortage }), { req: 0, alloc: 0, fixed: 0, short: 0 });
   const extras = await eventExtras(sql, user, id);
-  const manage = can(user, "events.manage") && !["closed", "cancelled"].includes(e.status);
+  const manage = can(user, "events.manage", [e.site_id, e.venue_site_id]) && !["closed", "cancelled"].includes(e.status);
   const st = EVENT_STATUS[e.status];
   // Picking and returns happen on a phone in a cupboard: keep the top of the page short there.
   const busy = tab === "pick" || tab === "returns" ? "max-md:hidden" : "";
@@ -75,8 +75,8 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
       </nav>
       {tab === "overview" && <Overview e={e} manage={manage} sites={await sql<{ id: string; name: string }[]>`SELECT id, name FROM locations WHERE organisation_id = ${user.organisationId} AND type = 'site' ORDER BY sort_order, name`} />}
       {tab === "kit" && <KitList e={e} user={user} status={status} manage={manage} extras={extras} />}
-      {tab === "pick" && <PickTab e={{ id: e.id, status: e.status }} user={user} status={status} extras={extras} />}
-      {tab === "returns" && <ReturnsTab e={{ id: e.id, status: e.status, close_exception: e.close_exception }} user={user} extras={extras} />}
+      {tab === "pick" && <PickTab e={{ id: e.id, status: e.status, site_id: e.site_id, venue_site_id: e.venue_site_id }} user={user} status={status} extras={extras} />}
+      {tab === "returns" && <ReturnsTab e={{ id: e.id, status: e.status, site_id: e.site_id, venue_site_id: e.venue_site_id, close_exception: e.close_exception }} user={user} extras={extras} />}
       {tab === "issues" && (
         <EventIssues eventId={id} />
       )}
@@ -111,7 +111,7 @@ async function Overview({ e, manage, sites }: { e: EventRow; manage: boolean; si
             <summary className="px-4 py-3 font-semibold cursor-pointer">Edit event</summary>
             <div className="p-4 border-t border-line">
               <p className="text-sm text-muted mb-3">Changing dates re-checks every reservation. If equipment would be double-booked the change is refused.</p>
-              <ActionForm action={updateEventAction} submitLabel="Save changes">
+              <ActionForm keepValues action={updateEventAction} submitLabel="Save changes">
                 <input type="hidden" name="id" value={e.id} /><input type="hidden" name="version" value={e.version} />
                 <EventFields sites={sites} v={e} />
               </ActionForm>
@@ -187,7 +187,7 @@ async function KitList({ e, user, status, manage, extras }: { e: EventRow; user:
         AND NOT EXISTS (SELECT 1 FROM allocations x WHERE x.asset_id = a.id AND x.status <> 'released' AND x.period && ${e.period_text}::tstzrange)
       ORDER BY a.asset_code`);
 
-  const canReserve = can(user, "reservations.manage") && !["closed", "cancelled"].includes(e.status);
+  const canReserve = can(user, "reservations.manage", [e.site_id, e.venue_site_id]) && !["closed", "cancelled"].includes(e.status);
 
   // One entry per time a standard kit was added, so it can be taken off again in one tap.
   const applied = new Map<string, string[]>();
@@ -386,7 +386,7 @@ async function KitList({ e, user, status, manage, extras }: { e: EventRow; user:
           <p className="text-sm text-muted mb-2">Confirming reserves everything available from the event&apos;s site. If anything is still short, the event stays unconfirmed unless an authorised person records why it&apos;s acceptable.</p>
           <ActionForm action={confirmEventAction} submitLabel="Confirm and reserve" pendingLabel="Reserving…">
             <input type="hidden" name="eventId" value={e.id} />
-            {totals(status) > 0 && can(user, "reservations.override_shortage") && (
+            {totals(status) > 0 && can(user, "reservations.override_shortage", [e.site_id, e.venue_site_id]) && (
               <Field label="Confirm anyway, acknowledging shortages (optional)" name="acknowledgement" hint="Only fill this in if you accept going ahead short. It stays visible on the event.">
                 <input id="acknowledgement" name="acknowledgement" className="input" />
               </Field>
@@ -418,7 +418,7 @@ async function EventIssues({ eventId }: { eventId: string }) {
     WHERE i.event_id = ${eventId} ORDER BY (i.status IN ('resolved','written_off')), i.reported_at DESC`;
   return (
     <Panel title={`Issues (${rows.filter((r) => !["resolved", "written_off"].includes(r.status)).length} open)`}>
-      <IssueList rows={rows} empty="No problems reported for this event. Use “Problem?” on the pick list, or return items as damaged." />
+      <IssueList rows={rows} empty="No problems reported for this event. On the pick list, tap an item's name and then “Report a problem”, or return items as damaged." />
     </Panel>
   );
 }

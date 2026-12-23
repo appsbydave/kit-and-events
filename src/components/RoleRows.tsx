@@ -18,7 +18,7 @@ export function RoleRows({ sites, grants = [] }: { sites: { id: string; name: st
           </select>
         </div>
       ))}
-      <span className="hint">Administrators can manage users and settings. A site limit restricts the role to that site.</span>
+      <span className="hint">Administrators can manage users and settings. With a site limit, they can look at everything but only change things at that site. Limited roles can&rsquo;t manage people, settings, the equipment list or imports.</span>
     </fieldset>
   );
 }

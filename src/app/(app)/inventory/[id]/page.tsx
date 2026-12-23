@@ -287,7 +287,7 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
           <details className="bg-panel border border-line rounded-lg no-print">
             <summary className="px-4 py-3 font-semibold cursor-pointer">Edit equipment details</summary>
             <div className="p-4 border-t border-line">
-              <ActionForm action={updateProductAction} submitLabel="Save changes">
+              <ActionForm keepValues action={updateProductAction} submitLabel="Save changes">
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="version" value={p.version} />
                 <ProductFields categories={cats} v={p} showFinancial={financial} />

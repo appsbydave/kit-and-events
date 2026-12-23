@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { runAction, num, str, type ActionResult } from "@/server/action";
-import { requirePermission } from "@/server/auth/session";
+import { requireSitePermission } from "@/server/auth/site-access";
 import { addFoundLine, cancelStocktake, reconcileLine, recordCounts, startStocktake, submitStocktake } from "@/server/services/stocktakes";
 
 const refresh = (id: string) => { revalidatePath("/stocktakes"); revalidatePath(`/stocktakes/${id}`); };
@@ -11,7 +11,7 @@ const refresh = (id: string) => { revalidatePath("/stocktakes"); revalidatePath(
 export async function startStocktakeAction(_p: ActionResult | null, fd: FormData) {
   let id: string | null = null;
   const r = await runAction(async () => {
-    const u = await requirePermission("stocktake.count");
+    const u = await requireSitePermission("stocktake.count", { location: fd.get("locationId") });
     const s = await startStocktake(u, { locationId: str(fd, "locationId") ?? "", categoryId: str(fd, "categoryId"), notes: str(fd, "notes") });
     id = s.id;
     return { message: `${s.reference} started` };
@@ -22,7 +22,7 @@ export async function startStocktakeAction(_p: ActionResult | null, fd: FormData
 
 export async function saveCountsAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("stocktake.count");
+    const u = await requireSitePermission("stocktake.count", { stocktake: fd.get("stocktakeId") });
     const id = String(fd.get("stocktakeId"));
     const counts: Record<string, number> = {};
     const notes: Record<string, string> = {};
@@ -39,7 +39,7 @@ export async function saveCountsAction(_p: ActionResult | null, fd: FormData) {
 
 export async function addFoundAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("stocktake.count");
+    const u = await requireSitePermission("stocktake.count", { stocktake: fd.get("stocktakeId") });
     const id = String(fd.get("stocktakeId"));
     const locationId = str(fd, "locationId") ?? "";
     await addFoundLine(u, { stocktakeId: id, productId: str(fd, "productId") ?? "", homeLocationId: str(fd, "homeLocationId") ?? locationId, locationId, counted: num(fd, "counted") ?? 0, note: str(fd, "note") });
@@ -50,7 +50,7 @@ export async function addFoundAction(_p: ActionResult | null, fd: FormData) {
 
 export async function reconcileAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("stocktake.reconcile");
+    const u = await requireSitePermission("stocktake.reconcile", { stocktakeLine: fd.get("lineId") });
     await reconcileLine(u, { lineId: String(fd.get("lineId")), decision: str(fd, "decision") === "accept" ? "accept" : "adjust", note: str(fd, "note") ?? "" });
     refresh(String(fd.get("stocktakeId")));
     return { message: "Resolved" };
@@ -59,7 +59,7 @@ export async function reconcileAction(_p: ActionResult | null, fd: FormData) {
 
 export async function cancelStocktakeAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("stocktake.reconcile");
+    const u = await requireSitePermission("stocktake.reconcile", { stocktake: fd.get("stocktakeId") });
     await cancelStocktake(u, { stocktakeId: String(fd.get("stocktakeId")) });
     refresh(String(fd.get("stocktakeId")));
     return { message: "Cancelled" };

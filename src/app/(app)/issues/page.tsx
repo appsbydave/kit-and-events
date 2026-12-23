@@ -30,7 +30,7 @@ export default async function IssuesPage({ searchParams }: PageProps<"/issues">)
       {can(user, "issues.report") && (
         <p className="mb-4 rounded-xl border border-line bg-panel px-4 py-3 text-sm">
           <strong>Report a problem:</strong> <Link href="/scan" className="underline">scan the item</Link> or <Link href="/inventory" className="underline">find it in Inventory</Link>, open it, then use its report form.
-          While picking for an event, use &ldquo;Problem?&rdquo; on the pick list.
+          While picking for an event, tap the item&rsquo;s name on the pick list, then &ldquo;Report a problem&rdquo;.
         </p>
       )}
       <nav aria-label="Issue views" className="flex flex-wrap gap-2 mb-3">

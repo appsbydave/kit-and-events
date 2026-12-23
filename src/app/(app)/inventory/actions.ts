@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { runAction, num, str, type ActionResult } from "@/server/action";
 import { requirePermission } from "@/server/auth/session";
+import { requireSitePermission } from "@/server/auth/site-access";
 import { DomainError } from "@/server/errors";
 import { createCategory, createProduct, updateProduct } from "@/server/services/catalogue";
 import { correctBulk, intakeAsset, intakeBulk, relocate } from "@/server/services/inventory";
@@ -62,7 +63,7 @@ export async function createCategoryAction(_p: ActionResult | null, fd: FormData
 /** Each form carries a one-time key so a double-click or retry can't add stock twice. */
 export async function intakeAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("stock.intake");
+    const u = await requireSitePermission("stock.intake", { location: fd.get("homeLocationId") });
     const productId = String(fd.get("productId"));
     const home = str(fd, "homeLocationId");
     if (!home) throw new DomainError("Choose a home location.");
@@ -94,7 +95,7 @@ export async function intakeAction(_p: ActionResult | null, fd: FormData) {
 
 export async function correctionAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("stock.adjust");
+    const u = await requireSitePermission("stock.adjust", { location: fd.get("homeLocationId") });
     const productId = String(fd.get("productId"));
     const r = await correctBulk(u, {
       productId,
@@ -110,12 +111,13 @@ export async function correctionAction(_p: ActionResult | null, fd: FormData) {
 
 export async function relocateAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("stock.relocate");
     const productId = String(fd.get("productId"));
     const [srcHome, srcFrom] = (str(fd, "src") ?? "|").split("|");
+    const assetId = str(fd, "assetId");
+    const u = await requireSitePermission("stock.relocate", assetId ? { asset: assetId } : { location: srcFrom || srcHome }, { location: fd.get("toLocationId") });
     await relocate(u, {
       productId,
-      assetId: str(fd, "assetId") ?? undefined,
+      assetId: assetId ?? undefined,
       homeLocationId: srcHome || undefined,
       fromLocationId: srcFrom || undefined,
       toLocationId: String(fd.get("toLocationId")),

@@ -4,6 +4,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { Badge, PageHeader, Panel, STATE_LABEL } from "@/components/ui";
 import { pageUser } from "@/server/auth/page";
 import { can } from "@/server/auth/session";
+import { sitesOf } from "@/server/auth/site-access";
 import { resolveCode, type ScanResult } from "@/server/services/scan";
 import { putAwayAction, returnAction } from "../events/ops-actions";
 import { CameraScan } from "./CameraScan";
@@ -16,6 +17,7 @@ export default async function ScanPage({ searchParams }: PageProps<"/scan">) {
   const c = typeof sp.c === "string" ? sp.c : "";
   let at = typeof sp.at === "string" && /^[0-9a-f-]{36}$/.test(sp.at) ? sp.at : null;
   const r: ScanResult | null = c ? await resolveCode(user, c) : null;
+  const eventSites = r?.type === "asset" && r.eventId ? await sitesOf(user.organisationId, { event: r.eventId }) : [];
   let atCrumb: string | null = null;
   if (r?.type === "location") { at = r.locationId; atCrumb = r.crumb; }
   else if (at) { const l = await resolveCode(user, `LOC:${at}`); atCrumb = l.type === "location" ? l.crumb : null; if (!atCrumb) at = null; }
@@ -36,7 +38,7 @@ export default async function ScanPage({ searchParams }: PageProps<"/scan">) {
             <p className="text-sm mt-3 bg-info-bg rounded p-2">Putting away at <strong>{atCrumb}</strong>. Scan items now. <Link href="/scan" className="underline">Stop</Link></p>
           )}
         </Panel>
-        {r && <Result r={r} at={at} atCrumb={atCrumb} canPutAway={can(user, "ops.putaway")} canReturn={can(user, "ops.return")} />}
+        {r && <Result r={r} at={at} atCrumb={atCrumb} canPutAway={can(user, "ops.putaway", eventSites)} canReturn={can(user, "ops.return", eventSites)} />}
       </div>
     </>
   );

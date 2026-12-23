@@ -98,7 +98,7 @@ export default async function KitPage({ params, searchParams }: PageProps<"/kits
                       <details>
                         <summary className="cursor-pointer text-sm text-info">Edit</summary>
                         <div className="grid gap-2 mt-2 min-w-64">
-                          <ActionForm action={updateComponentAction} submitLabel="Save line" className="grid gap-2" submitClass={small}>
+                          <ActionForm keepValues action={updateComponentAction} submitLabel="Save line" className="grid gap-2" submitClass={small}>
                             <input type="hidden" name="kitId" value={id} /><input type="hidden" name="componentId" value={c.id} />
                             <Field label="Quantity" name={`q-${c.id}`}><input id={`q-${c.id}`} name="quantity" type="number" min="0" step={c.allows_decimal ? "any" : "1"} defaultValue={Number(c.quantity)} className="input" required /></Field>
                             <label className="text-sm inline-flex gap-1 items-center"><input type="checkbox" name="isOptional" defaultChecked={c.is_optional} /> Optional</label>
@@ -194,7 +194,7 @@ export default async function KitPage({ params, searchParams }: PageProps<"/kits
           <div className="grid gap-5 lg:grid-cols-2 no-print">
             {manage && (
               <Panel title="Kit details">
-                <ActionForm action={updateKitAction} submitLabel="Save details" className="grid gap-2">
+                <ActionForm keepValues action={updateKitAction} submitLabel="Save details" className="grid gap-2">
                   <input type="hidden" name="kitId" value={id} /><input type="hidden" name="version" value={k.version} />
                   <Field label="Name" name="name"><input id="name" name="name" defaultValue={k.name} className="input" required /></Field>
                   <Field label="Code (optional)" name="code"><input id="code" name="code" defaultValue={k.code ?? ""} className="input" /></Field>

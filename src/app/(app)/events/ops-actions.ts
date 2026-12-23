@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { runAction, num, str, type ActionResult } from "@/server/action";
-import { can, requirePermission } from "@/server/auth/session";
+import { can, type CurrentUser } from "@/server/auth/session";
+import { requireSitePermission, sitesOf } from "@/server/auth/site-access";
 import { DomainError, isDomainError } from "@/server/errors";
 import type { Permission } from "@/server/permissions";
 import { moveExtra, type ExtraStep } from "@/server/services/extras";
@@ -20,9 +21,9 @@ const done = (fd: FormData, message: string, duplicate?: boolean) => {
   revalidatePath("/operations");
   return { message: duplicate ? "Already recorded (repeat tap ignored)" : message };
 };
-async function op(perm: Permission, fd: FormData, fn: (u: Awaited<ReturnType<typeof requirePermission>>) => Promise<{ duplicate: boolean; quantity?: number }>, msg: (q?: number) => string) {
+async function op(perm: Permission, fd: FormData, fn: (u: CurrentUser) => Promise<{ duplicate: boolean; quantity?: number }>, msg: (q?: number) => string) {
   return runAction(async () => {
-    const u = await requirePermission(perm);
+    const u = await requireSitePermission(perm, { allocation: fd.get("allocationId") });
     const r = await fn(u);
     return done(fd, msg(r.quantity), r.duplicate);
   });
@@ -64,7 +65,7 @@ export async function extraStepAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
     const step = String(fd.get("step")) as ExtraStep;
     if (!Object.hasOwn(EXTRA_PERM, step)) throw new DomainError("Unknown step.");
-    const u = await requirePermission(EXTRA_PERM[step]);
+    const u = await requireSitePermission(EXTRA_PERM[step], { event: fd.get("eventId") });
     const r = await moveExtra(u, { eventId: String(fd.get("eventId")), extraId: String(fd.get("extraId")), step, note: str(fd, "note") });
     return done(fd, EXTRA_DONE[step], r.duplicate);
   });
@@ -78,8 +79,10 @@ export async function bulkAction(_p: ActionResult | null, fd: FormData) {
   const kind = String(fd.get("kind"));
   const perm: Permission = kind === "pick" ? "ops.pick" : kind === "dispatch" ? "ops.dispatch" : "ops.return";
   return runAction(async () => {
-    const u = await requirePermission(perm);
     const ids = fd.getAll("allocationId").map(String);
+    const extraIds = fd.getAll("extraId").map(String);
+    // Picking can list a reservation more than once, so check each only once.
+    const u = await requireSitePermission(perm, ...[...new Set(ids)].map((allocation) => ({ allocation })), ...(extraIds.length ? [{ event: fd.get("eventId") }] : []));
     const from = fd.getAll("from").map(String);
     const qtys = fd.getAll("qty").map(String);
     const base = str(fd, "idem") ?? randomUUID();
@@ -98,7 +101,7 @@ export async function bulkAction(_p: ActionResult | null, fd: FormData) {
     }
     // One-off items listed alongside the kit take the same step.
     const step: ExtraStep = kind === "pick" ? "pick" : kind === "dispatch" ? "send" : "back";
-    for (const extraId of fd.getAll("extraId").map(String)) {
+    for (const extraId of extraIds) {
       try {
         await moveExtra(u, { eventId: String(fd.get("eventId")), extraId, step });
         ok++;
@@ -115,8 +118,10 @@ export async function bulkAction(_p: ActionResult | null, fd: FormData) {
 
 export async function closeEventAction(_p: ActionResult | null, fd: FormData) {
   return runAction(async () => {
-    const u = await requirePermission("events.manage");
-    await closeEvent({ ...u, canOverride: can(u, "events.close_with_exception") }, { eventId: String(fd.get("eventId")), exception: str(fd, "exception") });
+    const u = await requireSitePermission("events.manage", { event: fd.get("eventId") });
+    const eventId = String(fd.get("eventId"));
+    const canOverride = can(u, "events.close_with_exception", await sitesOf(u.organisationId, { event: eventId }));
+    await closeEvent({ ...u, canOverride }, { eventId, exception: str(fd, "exception") });
     revalidatePath(`/events/${fd.get("eventId")}`);
     return { message: "Event closed" };
   });
@@ -126,7 +131,7 @@ export async function closeEventAction(_p: ActionResult | null, fd: FormData) {
 export async function scanEventAction(_p: ActionResult | null, fd: FormData) {
   const mode = fd.get("mode") === "return" ? "return" : "pick";
   return runAction(async () => {
-    const u = await requirePermission(mode === "pick" ? "ops.pick" : "ops.return");
+    const u = await requireSitePermission(mode === "pick" ? "ops.pick" : "ops.return", { event: fd.get("eventId") });
     const r = await scanForEvent(u, { eventId: String(fd.get("eventId")), code: String(fd.get("code") ?? ""), mode, idempotencyKey: str(fd, "idem") ?? randomUUID() });
     revalidatePath(`/events/${fd.get("eventId")}`);
     revalidatePath("/operations");

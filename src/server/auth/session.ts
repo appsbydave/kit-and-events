@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { sql } from "@/server/db";
 import { DomainError } from "@/server/errors";
-import { hasPermission, type Permission, type RoleGrant } from "@/server/permissions";
+import { hasPermission, type Permission, type RoleGrant, type SiteScope } from "@/server/permissions";
 
 export const SESSION_COOKIE = "ke_session";
 
@@ -79,19 +79,19 @@ export async function requireUser(): Promise<CurrentUser> {
   return u;
 }
 
-export function assertPermission(user: CurrentUser, perm: Permission, siteId?: string | null) {
-  if (!hasPermission(user.grants, perm, siteId))
+export function assertPermission(user: CurrentUser, perm: Permission, site?: SiteScope) {
+  if (!hasPermission(user.grants, perm, site))
     throw new DomainError("You do not have permission to do that.", "forbidden");
 }
 
-export async function requirePermission(perm: Permission, siteId?: string | null): Promise<CurrentUser> {
+export async function requirePermission(perm: Permission, site?: SiteScope): Promise<CurrentUser> {
   const u = await requireUser();
-  assertPermission(u, perm, siteId);
+  assertPermission(u, perm, site);
   return u;
 }
 
-export const can = (user: CurrentUser, perm: Permission, siteId?: string | null) =>
-  hasPermission(user.grants, perm, siteId);
+export const can = (user: CurrentUser, perm: Permission, site?: SiteScope) =>
+  hasPermission(user.grants, perm, site);
 
 /** Id (hash) of the current request's session, so a password change can keep it. */
 export async function currentSessionId(): Promise<string | null> {
