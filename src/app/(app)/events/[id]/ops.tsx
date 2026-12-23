@@ -16,6 +16,7 @@ import {
   bulkAction, closeEventAction, consumeAction, dispatchAction, foundAction, missingAction, pickAction, putAwayAction, returnAction, unpickAction,
 } from "../ops-actions";
 import { pickProblemAction } from "../../issues/actions";
+import { ScanBox } from "./ScanBox";
 
 const q = (v: unknown) => Number(v);
 
@@ -309,6 +310,7 @@ export async function PickTab({ e, user, status }: { e: { id: string; status: st
   return (
     <div className="grid gap-4">
       {lines.length > 0 && <Progress done={picked} total={lines.length} word="picked" step={stepOf(lines)} />}
+      {canPick && left.length > 0 && <ScanBox eventId={e.id} mode="pick" />}
       {shortages.length > 0 && (
         <Panel title="Not reserved (shortages)">
           <p className="text-sm text-muted mb-2">These have no reserved stock, so they are not on the pick list. Reserve them on the Kit List tab.</p>
@@ -420,6 +422,7 @@ export async function ReturnsTab({ e, user }: { e: { id: string; status: string;
   return (
     <div className="grid gap-4">
       {sent.length > 0 && <Progress done={sent.length - outstanding.length} total={sent.length} word="dealt with" step={stepOf(lines)} />}
+      {canReturn && outstanding.length > 0 && <ScanBox eventId={e.id} mode="return" />}
       {t.pickedNotSent > 0 && (
         <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">▲ {fmtQty(t.pickedNotSent)} picked but not sent out. <Link href={`/events/${e.id}?tab=pick`} className="underline">Send out or put back</Link></p>
       )}

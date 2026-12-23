@@ -21,7 +21,7 @@ export const GUIDES: Guide[] = [
 
 1. Open **Pick & return**, or open the event and choose the **Pick & Dispatch** tab.
 2. Kit is grouped by the place it's kept, in walking order. Fetch each item, then tap the circle beside it. Tap it again if you ticked it by mistake.
-3. For tagged items (they have a code like MIC-01), pick the exact one listed, or scan its label.
+3. For tagged items (they have a code like MIC-01), pick the exact one listed. Or scan instead of ticking: use the scan box at the top of the tab (or **Scan with camera**). An item's tag picks that item; a box or equipment label picks everything of that kind still to pick. Scanning never sends anything out.
 4. If something isn't there or is broken, tap its name, then **Report a problem**, and say what's wrong. Don't take a substitute without telling the event manager.
 5. When everything is ticked and the kit leaves, tap **Send out everything picked**.
 6. Printing a pick list doesn't change anything. Only ticking does.
@@ -29,7 +29,7 @@ export const GUIDES: Guide[] = [
 ## Bringing kit back
 
 1. Open the event's **Returns & Put-away** tab.
-2. Put each item back on its shelf, then tap the circle beside it. A return can't be unticked. Nothing is marked returned automatically just because the event ended.
+2. Put each item back on its shelf, then tap the circle beside it, or scan its tag or box label in the scan box at the top of the tab. A return can't be unticked. Nothing is marked returned automatically just because the event ended.
 3. If something is damaged, missing or used up, or only some of it came back, tap its name and choose what happened.
 4. Kit that's back but not on its shelf yet is listed under **Waiting to be put away**. Tick it once it's there, or tap its name to say where it actually went.
 

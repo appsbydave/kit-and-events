@@ -6,6 +6,7 @@ import { runAction, num, str, type ActionResult } from "@/server/action";
 import { can, requirePermission } from "@/server/auth/session";
 import { DomainError, isDomainError } from "@/server/errors";
 import type { Permission } from "@/server/permissions";
+import { scanForEvent } from "@/server/services/scan-ops";
 import {
   closeEvent, consume, dispatch, found, markMissing, pick, putAway, receiveReturn, unpick,
 } from "@/server/services/operations";
@@ -93,5 +94,17 @@ export async function closeEventAction(_p: ActionResult | null, fd: FormData) {
     await closeEvent({ ...u, canOverride: can(u, "events.close_with_exception") }, { eventId: String(fd.get("eventId")), exception: str(fd, "exception") });
     revalidatePath(`/events/${fd.get("eventId")}`);
     return { message: "Event closed" };
+  });
+}
+
+/** A scan on the Pick & Dispatch or Returns tab: picks, or receives back, what the code identifies. */
+export async function scanEventAction(_p: ActionResult | null, fd: FormData) {
+  const mode = fd.get("mode") === "return" ? "return" : "pick";
+  return runAction(async () => {
+    const u = await requirePermission(mode === "pick" ? "ops.pick" : "ops.return");
+    const r = await scanForEvent(u, { eventId: String(fd.get("eventId")), code: String(fd.get("code") ?? ""), mode, idempotencyKey: str(fd, "idem") ?? randomUUID() });
+    revalidatePath(`/events/${fd.get("eventId")}`);
+    revalidatePath("/operations");
+    return { message: r.message };
   });
 }
