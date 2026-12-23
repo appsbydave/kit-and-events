@@ -100,12 +100,17 @@ async function moveEventBulk(
   if (left > 0) throw new DomainError(`The stock records don't hold enough ${a.product_name} for this event in that state.`, "conflict");
 }
 
-async function eventProgress(tx: Tx, eventId: string) {
+export async function eventProgress(tx: Tx, eventId: string) {
   // Status is a planning label only; nudge it forward from movements, never backwards.
   const [t] = await tx<{ q: number; picked: number; dispatched: number; back: number; status: string }[]>`
-    SELECT coalesce(sum(a.quantity),0) AS q, coalesce(sum(a.qty_picked),0) AS picked, coalesce(sum(a.qty_dispatched),0) AS dispatched,
-           coalesce(sum(a.qty_returned + a.qty_consumed + a.qty_missing),0) AS back, e.status
-    FROM events e LEFT JOIN allocations a ON a.event_id = e.id AND a.status <> 'released'
+    SELECT coalesce(sum(a.q),0) AS q, coalesce(sum(a.picked),0) AS picked, coalesce(sum(a.dispatched),0) AS dispatched,
+           coalesce(sum(a.back),0) AS back, e.status
+    FROM events e LEFT JOIN (
+      SELECT event_id, quantity AS q, qty_picked AS picked, qty_dispatched AS dispatched, qty_returned + qty_consumed + qty_missing AS back
+        FROM allocations WHERE event_id = ${eventId} AND status <> 'released'
+      UNION ALL
+      SELECT event_id, quantity, qty_picked, qty_dispatched, qty_returned + qty_consumed + qty_missing
+        FROM event_extra_progress WHERE event_id = ${eventId}) a ON a.event_id = e.id
     WHERE e.id = ${eventId} GROUP BY e.status`;
   if (!t || ["cancelled", "closed", "draft"].includes(t.status)) return;
   const order = ["requirements_ready", "confirmed", "preparing", "ready_for_dispatch", "dispatched", "returning", "reconciliation"];
@@ -362,10 +367,15 @@ export async function reconciliation(q: Tx | typeof rootSql, actor: Actor, event
     const pickedNotSent = round3(n(x.picked) - n(x.dispatched));
     return { ...x, outstanding, awaitingPutAway, pickedNotSent };
   });
+  // One-off items have no stock behind them, but the event isn't finished while any are out or lost.
+  const [x] = await q<{ picked: number; sent: number; missing: number }[]>`
+    SELECT coalesce(sum(quantity) FILTER (WHERE status = 'picked'), 0)::int AS picked, coalesce(sum(quantity) FILTER (WHERE status = 'sent'), 0)::int AS sent,
+      coalesce(sum(quantity) FILTER (WHERE status = 'missing'), 0)::int AS missing
+    FROM event_extras WHERE event_id = ${eventId} AND organisation_id = ${actor.organisationId}`;
   const sum = (k: "outstanding" | "awaitingPutAway" | "pickedNotSent") => round3(lines.reduce((s, l) => s + l[k], 0));
   const totals = {
-    outstanding: sum("outstanding"), awaitingPutAway: sum("awaitingPutAway"), pickedNotSent: sum("pickedNotSent"),
-    missing: round3(lines.reduce((s, l) => s + n(l.missing), 0)), damaged: round3(lines.reduce((s, l) => s + n(l.damaged), 0)),
+    outstanding: sum("outstanding") + x.sent, awaitingPutAway: sum("awaitingPutAway"), pickedNotSent: sum("pickedNotSent") + x.picked,
+    missing: x.missing + round3(lines.reduce((s, l) => s + n(l.missing), 0)), damaged: round3(lines.reduce((s, l) => s + n(l.damaged), 0)),
   };
   const clean = totals.outstanding === 0 && totals.awaitingPutAway === 0 && totals.pickedNotSent === 0 && totals.missing === 0;
   return { lines, totals, clean };

@@ -156,7 +156,12 @@ export async function runReport(actor: Actor, kind: ReportKind, params: ReportPa
           floor(extract(epoch FROM now() - e.return_due) / 86400) AS days
         FROM allocations a JOIN events e ON e.id = a.event_id JOIN products p ON p.id = a.product_id LEFT JOIN assets x ON x.id = a.asset_id
         WHERE a.organisation_id = ${org} AND e.return_due < now() AND a.qty_dispatched > a.qty_returned + a.qty_consumed + a.qty_missing
-        GROUP BY e.id, p.name, p.unit, x.asset_code ORDER BY e.return_due, p.name`;
+        GROUP BY e.id, p.name, p.unit, x.asset_code
+        UNION ALL
+        SELECT e.id, e.reference, e.name, e.return_due, o.name, 'each', NULL, e.leader_name, o.quantity, floor(extract(epoch FROM now() - e.return_due) / 86400)
+        FROM event_extras o JOIN events e ON e.id = o.event_id
+        WHERE o.organisation_id = ${org} AND e.return_due < now() AND o.status = 'sent'
+        ORDER BY return_due, name`;
       return {
         columns: [{ key: "event", label: "Event" }, { key: "due", label: "Was due back" }, { key: "days", label: "Days overdue", num: true },
           { key: "name", label: "Equipment" }, { key: "qty", label: "Still out", num: true }, { key: "contact", label: "Leader" }],

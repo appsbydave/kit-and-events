@@ -68,9 +68,10 @@ export const GUIDES: Guide[] = [
 1. On the **Kit List** tab, tap **Add to this event** beside a standard kit to put the whole kit on the list. **Take it off** undoes it. Use **−** and **+** beside a line to change how many you need, for example 3 mic stands instead of 6. It saves as you tap, and anything you no longer need is free for other events.
 2. Kit that's built in at the venue is included for you, with nothing to reserve or pick. If the app asks where the event is, tap the venue.
 3. Add other kits (bundles such as "Small PA") or individual items.
-4. Quantities from several kits add together into one list. The app shows anything short across all your events at the same time.
-5. Press **Confirm and reserve** when the list is ready. This holds the stock, so no other event can book the same kit. If anything is short, you'll see exactly what and from which venue.
-6. If you must go ahead short, tick to acknowledge the shortage and say why.
+4. Need something that isn't normal kit, such as a box of gospels, some benches or flowers? Add it under **One-off items** with how many and where to collect it from. It goes on the pick, return and printed lists for this event only, and never joins the inventory.
+5. Quantities from several kits add together into one list. The app shows anything short across all your events at the same time.
+6. Press **Confirm and reserve** when the list is ready. This holds the stock, so no other event can book the same kit. If anything is short, you'll see exactly what and from which venue.
+7. If you must go ahead short, tick to acknowledge the shortage and say why.
 
 ## Print what the team needs
 

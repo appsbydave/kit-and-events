@@ -10,6 +10,7 @@ import { DomainError } from "@/server/errors";
 import {
   addRequirement, applyKit, applyTemplate, cancelEvent, confirmEvent, createEvent, duplicateEvent, removeRequirement, setEventVenue, setRequirementQuantity, updateEvent,
 } from "@/server/services/events";
+import { addExtra, removeExtra, updateExtra } from "@/server/services/extras";
 import { autoAllocate, releaseAllocation, reserveAsset, reserveBulk } from "@/server/services/reservations";
 
 const dt = (fd: FormData, k: string) => {
@@ -107,6 +108,35 @@ export async function removeRequirementAction(_p: ActionResult | null, fd: FormD
     const u = await requirePermission("events.manage");
     const eventId = String(fd.get("eventId"));
     await removeRequirement(u, { eventId, requirementId: str(fd, "requirementId") ?? undefined, applicationId: str(fd, "applicationId") ?? undefined });
+    return done(eventId, "Removed");
+  });
+}
+
+const extraFromForm = (fd: FormData) => ({ eventId: String(fd.get("eventId")), name: str(fd, "name") ?? "", quantity: num(fd, "quantity") ?? 1, place: str(fd, "place") });
+
+export async function addExtraAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("events.manage");
+    const v = extraFromForm(fd);
+    await addExtra(u, v);
+    return done(v.eventId, `${v.name} added`);
+  });
+}
+
+export async function updateExtraAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("events.manage");
+    const v = extraFromForm(fd);
+    await updateExtra(u, { ...v, extraId: String(fd.get("extraId")) });
+    return done(v.eventId, "Saved");
+  });
+}
+
+export async function removeExtraAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const u = await requirePermission("events.manage");
+    const eventId = String(fd.get("eventId"));
+    await removeExtra(u, { eventId, extraId: String(fd.get("extraId")) });
     return done(eventId, "Removed");
   });
 }

@@ -28,7 +28,10 @@ export default async function OperationsPage() {
         count(a.id) FILTER (WHERE a.status <> 'released' AND a.qty_picked < a.quantity) AS to_pick,
         count(a.id) FILTER (WHERE a.qty_picked > a.qty_dispatched) AS picked_unsent,
         count(a.id) FILTER (WHERE a.qty_dispatched > a.qty_returned + a.qty_consumed + a.qty_missing) AS out
-      FROM events e LEFT JOIN allocations a ON a.event_id = e.id AND (a.status <> 'released' OR a.qty_picked > 0)
+      FROM events e LEFT JOIN (
+        SELECT id, event_id, status::text AS status, quantity, qty_picked, qty_dispatched, qty_returned, qty_consumed, qty_missing FROM allocations
+        UNION ALL SELECT id, event_id, status, quantity, qty_picked, qty_dispatched, qty_returned, qty_consumed, qty_missing FROM event_extra_progress
+      ) a ON a.event_id = e.id AND (a.status <> 'released' OR a.qty_picked > 0)
       WHERE e.organisation_id = ${org} AND e.status NOT IN ('draft', 'closed', 'cancelled')
       GROUP BY e.id ORDER BY e.start_at`,
     // Stock that is in the store but not where it belongs: awaiting put-away, quarantined, or stored away from home.

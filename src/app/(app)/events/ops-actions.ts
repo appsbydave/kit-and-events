@@ -6,6 +6,7 @@ import { runAction, num, str, type ActionResult } from "@/server/action";
 import { can, requirePermission } from "@/server/auth/session";
 import { DomainError, isDomainError } from "@/server/errors";
 import type { Permission } from "@/server/permissions";
+import { moveExtra, type ExtraStep } from "@/server/services/extras";
 import { scanForEvent } from "@/server/services/scan-ops";
 import {
   closeEvent, consume, dispatch, found, markMissing, pick, putAway, receiveReturn, unpick,
@@ -55,6 +56,20 @@ export async function foundAction(_p: ActionResult | null, fd: FormData) {
   return op("ops.return", fd, (u) => found(u, { ...common(fd), quantity: qty(fd), toLocationId: str(fd, "toLocationId") }), (q) => `${q} found, awaiting put-away`);
 }
 
+const EXTRA_PERM: Record<ExtraStep, Permission> = { pick: "ops.pick", unpick: "ops.pick", send: "ops.dispatch", back: "ops.return", used: "ops.return", missing: "ops.return" };
+const EXTRA_DONE: Record<ExtraStep, string> = { pick: "Picked", unpick: "Put back", send: "Sent out", back: "Back in its place", used: "Recorded as not coming back", missing: "Marked missing" };
+
+/** One step for a one-off item. A repeat tap finds it already done, so no one-time key is needed. */
+export async function extraStepAction(_p: ActionResult | null, fd: FormData) {
+  return runAction(async () => {
+    const step = String(fd.get("step")) as ExtraStep;
+    if (!Object.hasOwn(EXTRA_PERM, step)) throw new DomainError("Unknown step.");
+    const u = await requirePermission(EXTRA_PERM[step]);
+    const r = await moveExtra(u, { eventId: String(fd.get("eventId")), extraId: String(fd.get("extraId")), step, note: str(fd, "note") });
+    return done(fd, EXTRA_DONE[step], r.duplicate);
+  });
+}
+
 /**
  * Do one action for every listed line (e.g. "Pick everything"), each with its own idempotency key.
  * Picking also sends `from` and `qty`, one per line and in the same order, so stock kept away from home is taken from where it is.
@@ -76,6 +91,16 @@ export async function bulkAction(_p: ActionResult | null, fd: FormData) {
         if (kind === "pick") await pick(u, { ...input, fromLocationId: from[i] || null, quantity: qtys[i] ? Number(qtys[i]) : undefined, toLocationId: str(fd, "toLocationId") });
         else if (kind === "dispatch") await dispatch(u, input);
         else if (kind === "return") await receiveReturn(u, { ...input, putAway: true });
+        ok++;
+      } catch (e) {
+        failed.push(isDomainError(e) ? e.message : "unexpected error");
+      }
+    }
+    // One-off items listed alongside the kit take the same step.
+    const step: ExtraStep = kind === "pick" ? "pick" : kind === "dispatch" ? "send" : "back";
+    for (const extraId of fd.getAll("extraId").map(String)) {
+      try {
+        await moveExtra(u, { eventId: String(fd.get("eventId")), extraId, step });
         ok++;
       } catch (e) {
         failed.push(isDomainError(e) ? e.message : "unexpected error");

@@ -9,11 +9,12 @@ import { fmtQty } from "@/lib/format";
 import type { CurrentUser } from "@/server/auth/session";
 import { can } from "@/server/auth/session";
 import { sql } from "@/server/db";
+import type { Extra, ExtraStep } from "@/server/services/extras";
 import { listLocations } from "@/server/services/locations";
 import { reconciliation } from "@/server/services/operations";
 import type { requirementStatus } from "@/server/services/reservations";
 import {
-  bulkAction, closeEventAction, consumeAction, dispatchAction, foundAction, missingAction, pickAction, putAwayAction, returnAction, unpickAction,
+  bulkAction, closeEventAction, consumeAction, dispatchAction, extraStepAction, foundAction, missingAction, pickAction, putAwayAction, returnAction, unpickAction,
 } from "../ops-actions";
 import { pickProblemAction } from "../../issues/actions";
 import { ScanBox } from "./ScanBox";
@@ -83,10 +84,21 @@ function PlaceSelect({ name, places, defaultValue, label, blank }: { name: strin
   );
 }
 
+/** What a line has been through. One-off items move as a whole, so their counts are all or nothing. */
+type Counts = Pick<OpLine, "quantity" | "qty_picked" | "qty_dispatched" | "qty_returned" | "qty_consumed" | "qty_missing">;
+const extraCounts = (x: Extra): Counts => {
+  const when = (...s: Extra["status"][]) => (s.includes(x.status) ? x.quantity : 0);
+  return {
+    quantity: x.quantity, qty_picked: x.quantity - when("needed"), qty_dispatched: x.quantity - when("needed", "picked"),
+    qty_returned: when("back"), qty_consumed: when("used"), qty_missing: when("missing"),
+  };
+};
+const extraPlace = (x: Extra) => x.place ?? "No location given";
+
 /** The four steps of an event's kit, so people always know where they are. */
 const STEPS = ["Pick", "Send out", "Bring back", "Put away"] as const;
 
-function stepOf(lines: OpLine[]): number {
+function stepOf(lines: Counts[]): number {
   if (lines.some((l) => l.qty_picked < l.quantity) && !lines.some((l) => l.qty_returned > 0)) return 0;
   if (lines.some((l) => l.qty_picked > l.qty_dispatched)) return 1;
   if (lines.some((l) => out(l) > 0)) return 2;
@@ -132,7 +144,7 @@ function PlaceGroup({ crumb, rows, doneWord, bulk }: { crumb: string; rows: Row[
 }
 
 /** Name and instruction, with anything less common tucked behind a tap on the name. */
-function Item({ line, take, badges, more }: { line: OpLine; take: ReactNode; badges?: ReactNode; more?: ReactNode }) {
+function Item({ line, take, badges, more }: { line: { name: string; asset_code?: string | null; handling_instructions?: string | null }; take: ReactNode; badges?: ReactNode; more?: ReactNode }) {
   const text = (
     <span className="block min-w-0 flex-1">
       <span className="block font-medium">{line.name}{line.asset_code && <span className="font-normal text-muted"> {line.asset_code}</span>}</span>
@@ -164,7 +176,7 @@ const More = ({ title, children }: { title: string; children: ReactNode }) => (
 const lastPart = (crumb: string) => crumb.split(" → ").pop();
 const formCls = "grid gap-3";
 const secondary = "btn btn-secondary";
-const out = (l: OpLine) => l.qty_dispatched - l.qty_returned - l.qty_consumed - l.qty_missing;
+const out = (l: Counts) => l.qty_dispatched - l.qty_returned - l.qty_consumed - l.qty_missing;
 const waiting = (l: OpLine) => l.qty_returned - l.qty_put_away - l.qty_damaged;
 
 /** Rows collected under the place they belong to, in walking order. */
@@ -181,13 +193,27 @@ function collector() {
   };
 }
 
-interface BulkItem { id: string; from?: string; quantity?: number }
+interface BulkItem { id: string; from?: string; quantity?: number; /** A one-off item, not a reservation. */ extra?: boolean }
+
+const extraFields = (eventId: string, x: Extra, step: ExtraStep) => ({ eventId, extraId: x.id, step });
+
+/** A form that moves a one-off item on a step. */
+function ExtraForm({ eventId, x, step, label, danger, children }: { eventId: string; x: Extra; step: ExtraStep; label: string; danger?: boolean; children?: ReactNode }) {
+  return (
+    <ActionForm action={extraStepAction} submitLabel={label} pendingLabel="Recording…" className={formCls} submitClass={danger ? "btn btn-danger" : secondary}>
+      {Object.entries(extraFields(eventId, x, step)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      {children}
+    </ActionForm>
+  );
+}
+
+const OneOff = () => <Badge tone="off">One-off item</Badge>;
 
 function BulkForm({ eventId, kind, items, label, pending, primary = false, children }: { eventId: string; kind: "pick" | "dispatch" | "return"; items: BulkItem[]; label: string; pending: string; primary?: boolean; children?: ReactNode }) {
   return (
     <ActionForm action={bulkAction} submitLabel={label} pendingLabel={pending} className="grid gap-1" submitClass={`btn ${primary ? "btn-primary" : "btn-secondary"} !whitespace-normal`}>
       <input type="hidden" name="eventId" value={eventId} /><input type="hidden" name="kind" value={kind} /><input type="hidden" name="idem" value={idem()} />
-      {items.map((i) => (
+      {items.map((i) => i.extra ? <input key={i.id} type="hidden" name="extraId" value={i.id} /> : (
         <Fragment key={i.id + i.from}>
           <input type="hidden" name="allocationId" value={i.id} />
           {kind === "pick" && <><input type="hidden" name="from" value={i.from ?? ""} /><input type="hidden" name="qty" value={i.quantity ?? ""} /></>}
@@ -202,7 +228,7 @@ function BulkForm({ eventId, kind, items, label, pending, primary = false, child
 // Pick & Dispatch tab
 // ---------------------------------------------------------------------------
 
-export async function PickTab({ e, user, status }: { e: { id: string; status: string }; user: CurrentUser; status: Awaited<ReturnType<typeof requirementStatus>> }) {
+export async function PickTab({ e, user, status, extras }: { e: { id: string; status: string }; user: CurrentUser; status: Awaited<ReturnType<typeof requirementStatus>>; extras: Extra[] }) {
   const [lines, locations] = await Promise.all([eventLines(e.id), listLocations(user)]);
   const live = !["closed", "cancelled"].includes(e.status);
   const canPick = can(user, "ops.pick") && live;
@@ -210,7 +236,10 @@ export async function PickTab({ e, user, status }: { e: { id: string; status: st
   const canUnpick = can(user, "ops.pick") && e.status !== "closed";
   const canReport = can(user, "issues.report") && live;
   const staging = locations.filter((l) => ["prep_area", "container", "vehicle", "area"].includes(l.type));
-  const toSend = lines.filter((l) => l.qty_picked > l.qty_dispatched);
+  const toSend: BulkItem[] = [
+    ...lines.filter((l) => l.qty_picked > l.qty_dispatched),
+    ...extras.filter((x) => x.status === "picked").map((x) => ({ id: x.id, extra: true })),
+  ];
   const shortages = status.filter((s) => s.shortage > 0);
   const groups = collector();
 
@@ -299,9 +328,21 @@ export async function PickTab({ e, user, status }: { e: { id: string; status: st
     });
   }
 
+  for (const x of extras) {
+    const needed = x.status === "needed";
+    const undo = canUnpick && x.status === "picked";
+    groups.add(x.route_key, extraPlace(x), { key: x.id, done: !needed, node: (
+      <TickRow done={!needed} label={`${x.name} picked`} action={(needed && canPick) || undo ? extraStepAction : undefined} fields={extraFields(e.id, x, needed ? "pick" : "unpick")}>
+        <Item line={x} badges={<><OneOff />{!needed && x.status !== "picked" && <Badge tone="info">Sent</Badge>}</>} take={needed ? `Take ${fmtQty(x.quantity)}` : `${fmtQty(x.quantity)} picked`}
+          more={x.status === "picked" && canDispatch ? <More title="Send this out now"><ExtraForm eventId={e.id} x={x} step="send" label="Send out just this" /></More> : undefined} />
+      </TickRow>
+    ) }, needed ? { id: x.id, extra: true } : undefined);
+  }
+
+  const all: Counts[] = [...lines, ...extras.map(extraCounts)];
   const sorted = groups.sorted();
   const left = sorted.flatMap((g) => g.left);
-  const picked = lines.filter((l) => l.qty_picked >= l.quantity).length;
+  const picked = all.filter((l) => l.qty_picked >= l.quantity).length;
   const lineCount = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
   const send = canDispatch && toSend.length > 0 && (
     <BulkForm eventId={e.id} kind="dispatch" items={toSend} label={`Send out everything picked (${lineCount(toSend.length)})`} pending="Sending out…" primary={!left.length} />
@@ -309,8 +350,8 @@ export async function PickTab({ e, user, status }: { e: { id: string; status: st
 
   return (
     <div className="grid gap-4">
-      {lines.length > 0 && <Progress done={picked} total={lines.length} word="picked" step={stepOf(lines)} />}
-      {canPick && left.length > 0 && <ScanBox eventId={e.id} mode="pick" />}
+      {all.length > 0 && <Progress done={picked} total={all.length} word="picked" step={stepOf(all)} />}
+      {canPick && left.some((i) => !i.extra) && <ScanBox eventId={e.id} mode="pick" />}
       {shortages.length > 0 && (
         <Panel title="Not reserved (shortages)">
           <p className="text-sm text-muted mb-2">These have no reserved stock, so they are not on the pick list. Reserve them on the Kit List tab.</p>
@@ -350,7 +391,7 @@ export async function PickTab({ e, user, status }: { e: { id: string; status: st
 // Returns & Put-away tab
 // ---------------------------------------------------------------------------
 
-export async function ReturnsTab({ e, user }: { e: { id: string; status: string; close_exception?: string | null }; user: CurrentUser }) {
+export async function ReturnsTab({ e, user, extras }: { e: { id: string; status: string; close_exception?: string | null }; user: CurrentUser; extras: Extra[] }) {
   const [lines, locations, rec] = await Promise.all([eventLines(e.id), listLocations(user), reconciliation(sql, user, e.id)]);
   const canReturn = can(user, "ops.return") && e.status !== "closed";
   const canPut = can(user, "ops.putaway") && e.status !== "closed";
@@ -358,6 +399,11 @@ export async function ReturnsTab({ e, user }: { e: { id: string; status: string;
   const outstanding = sent.filter((l) => out(l) > 0);
   const toPutAway = lines.filter((l) => waiting(l) > 0);
   const missing = lines.filter((l) => l.qty_missing > 0);
+  const sentExtras = extras.filter((x) => x.status !== "needed" && x.status !== "picked");
+  const outExtras = sentExtras.filter((x) => x.status === "sent");
+  const lostExtras = sentExtras.filter((x) => x.status === "missing");
+  const toReturn: BulkItem[] = [...outstanding, ...outExtras.map((x) => ({ id: x.id, extra: true }))];
+  const sentCount = sent.length + sentExtras.length;
   const t = rec.totals;
   const groups = collector();
 
@@ -402,6 +448,23 @@ export async function ReturnsTab({ e, user }: { e: { id: string; status: string;
     ) }, done ? undefined : { id: l.id });
   }
 
+  for (const x of sentExtras) {
+    const isOut = x.status === "sent";
+    groups.add(x.route_key, extraPlace(x), { key: x.id, done: !isOut, node: (
+      <TickRow done={!isOut && x.status !== "missing"} label={isOut ? `${x.name} back in its place` : `${x.name} dealt with`}
+        action={isOut && canReturn ? extraStepAction : undefined} fields={extraFields(e.id, x, "back")}>
+        <Item line={x} badges={<><OneOff />{x.status === "missing" && <Badge tone="bad">Missing</Badge>}</>}
+          take={isOut ? `${fmtQty(x.quantity)} to come back` : x.status === "back" ? `${fmtQty(x.quantity)} came back` : x.status === "used" ? "Used up or left there" : "Didn't come back"}
+          more={isOut && canReturn ? <>
+            <More title="It isn't coming back"><p className="mb-1 text-sm text-muted">For things that were used up, given away or left at the venue, like flowers.</p>
+              <ExtraForm eventId={e.id} x={x} step="used" label="Used up or left there" /></More>
+            <More title="It's missing"><ExtraForm eventId={e.id} x={x} step="missing" label="Mark missing" danger>
+              <L label="Last seen where, or with whom"><input name="note" required className="input" /></L></ExtraForm></More>
+          </> : undefined} />
+      </TickRow>
+    ) }, isOut ? { id: x.id, extra: true } : undefined);
+  }
+
   const away = collector();
   for (const l of toPutAway) away.add(l.route_key, l.pool_crumb, { key: l.id, done: false, node: (
     <TickRow done={false} label={`${l.name} ${l.asset_code ?? ""} put away`} action={canPut ? putAwayAction : undefined}
@@ -421,14 +484,14 @@ export async function ReturnsTab({ e, user }: { e: { id: string; status: string;
   const sorted = groups.sorted();
   return (
     <div className="grid gap-4">
-      {sent.length > 0 && <Progress done={sent.length - outstanding.length} total={sent.length} word="dealt with" step={stepOf(lines)} />}
+      {sentCount > 0 && <Progress done={sentCount - toReturn.length} total={sentCount} word="dealt with" step={stepOf([...lines, ...extras.map(extraCounts)])} />}
       {canReturn && outstanding.length > 0 && <ScanBox eventId={e.id} mode="return" />}
       {t.pickedNotSent > 0 && (
         <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">▲ {fmtQty(t.pickedNotSent)} picked but not sent out. <Link href={`/events/${e.id}?tab=pick`} className="underline">Send out or put back</Link></p>
       )}
       {sorted.length ? (
         <>
-          {canReturn && outstanding.length > 0 && <p className="text-sm text-muted">Tick each item once it&apos;s back on its shelf in good order. A return can&apos;t be unticked. Tap its name if it&apos;s damaged, missing or going somewhere else.</p>}
+          {canReturn && toReturn.length > 0 && <p className="text-sm text-muted">Tick each item once it&apos;s back on its shelf in good order. A return can&apos;t be unticked. Tap its name if it&apos;s damaged, missing or going somewhere else.</p>}
           <div className="grid items-start gap-4 lg:grid-cols-2">
             {sorted.map((g) => (
               <PlaceGroup key={g.crumb} crumb={g.crumb} rows={g.rows} doneWord="dealt with"
@@ -447,7 +510,7 @@ export async function ReturnsTab({ e, user }: { e: { id: string; status: string;
         </section>
       )}
 
-      {missing.length > 0 && (
+      {missing.length + lostExtras.length > 0 && (
         <Panel title="Missing">
           <ul className="divide-y divide-line -my-2">{missing.map((l) => (
             <li key={l.id} className="py-3">
@@ -460,13 +523,19 @@ export async function ReturnsTab({ e, user }: { e: { id: string; status: string;
                 </More>
               ) : undefined} />
             </li>
+          ))}{lostExtras.map((x) => (
+            <li key={x.id} className="py-3">
+              <Item line={x} badges={<OneOff />} take={`${fmtQty(x.quantity)} missing`} more={canReturn ? (
+                <More title="Found it"><ExtraForm eventId={e.id} x={x} step="back" label="Found and back in its place" /></More>
+              ) : undefined} />
+            </li>
           ))}</ul>
         </Panel>
       )}
 
-      {canReturn && outstanding.length > 1 && sorted.length > 1 && (
+      {canReturn && toReturn.length > 1 && sorted.length > 1 && (
         <Panel title="All at once">
-          <BulkForm eventId={e.id} kind="return" items={outstanding} label="All back, good, on their shelves" pending="Recording…" />
+          <BulkForm eventId={e.id} kind="return" items={toReturn} label="All back, good, on their shelves" pending="Recording…" />
         </Panel>
       )}
 

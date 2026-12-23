@@ -147,7 +147,7 @@ export async function expandKit(q: Q, actor: Actor, kitId: string, times = 1, in
   return rows.map((r) => ({ productId: r.product_id, quantity: round3(Number(r.quantity) * times), isOptional: r.is_optional, notes: r.notes }));
 }
 
-async function assertEditable(tx: Tx, actor: Actor, eventId: string) {
+export async function assertEditable(tx: Tx, actor: Actor, eventId: string) {
   const [e] = await tx`SELECT status FROM events WHERE id = ${eventId} AND organisation_id = ${actor.organisationId} FOR UPDATE`;
   if (!e) throw new DomainError("Event not found.", "not_found");
   if (["closed", "cancelled", "reconciliation", "returning"].includes(e.status))
@@ -390,7 +390,9 @@ export async function cancelEvent(actor: Actor, eventId: string, reason: string,
     if (e.status === "closed") throw new DomainError("Closed events cannot be cancelled.", "conflict");
     const released = await tx`UPDATE allocations SET status = 'released', updated_at = now(), version = version + 1
       WHERE event_id = ${eventId} AND status <> 'released' AND qty_picked = 0 RETURNING id`;
-    const [outstanding] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM allocations WHERE event_id = ${eventId} AND status <> 'released'`;
+    const [outstanding] = await tx<{ n: number }[]>`
+      SELECT (SELECT count(*) FROM allocations WHERE event_id = ${eventId} AND status <> 'released')::int
+           + (SELECT count(*) FROM event_extras WHERE event_id = ${eventId} AND status IN ('picked','sent','missing'))::int AS n`;
     await tx`UPDATE events SET status = 'cancelled', version = version + 1 WHERE id = ${eventId}`;
     await audit(tx, actor, "event", eventId, "cancel", `Cancelled: ${reason}. Released ${released.length}; ${outstanding.n} still to return.`);
     return { released: released.length, outstanding: outstanding.n };
@@ -432,5 +434,8 @@ export async function duplicateEvent(
   await sql`INSERT INTO event_requirements (event_id, product_id, quantity, source, source_kit_id, source_template_id, source_label, application_id, is_optional, notes, created_by)
             SELECT ${newId}, product_id, quantity, source, source_kit_id, source_template_id, source_label, application_id, is_optional, notes, ${actor.id}
             FROM event_requirements WHERE event_id = ${sourceId}`;
+  await sql`INSERT INTO event_extras (organisation_id, event_id, name, quantity, location_id, location_text, created_by)
+            SELECT organisation_id, ${newId}, name, quantity, location_id, location_text, ${actor.id}
+            FROM event_extras WHERE event_id = ${sourceId} ORDER BY created_at`;
   return newId;
 }
