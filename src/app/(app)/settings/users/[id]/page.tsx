@@ -1,12 +1,12 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, Field } from "@/components/ActionForm";
 import { RoleRows } from "@/components/RoleRows";
-import { Badge, PageHeader, Panel } from "@/components/ui";
+import { Badge, Panel } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { pageUser } from "@/server/auth/page";
 import { sql } from "@/server/db";
 import type { Role } from "@/server/permissions";
+import { SectionHeader } from "../../SectionHeader";
 import { resetPasswordAction, setActiveAction, updateUserAction } from "../../actions";
 
 export default async function UserPage({ params }: PageProps<"/settings/users/[id]">) {
@@ -24,8 +24,8 @@ export default async function UserPage({ params }: PageProps<"/settings/users/[i
   const self = id === me.id;
   return (
     <>
-      <PageHeader title={u.display_name}
-        subtitle={<><Link href="/settings" className="hover:underline">Settings</Link> · {u.email} · last sign-in {u.last_login_at ? fmtDateTime(u.last_login_at) : "never"}{" "}
+      <SectionHeader title={u.display_name} back={{ href: "/settings/people", label: "People and roles" }} backAlways
+        subtitle={<>{u.email} · last sign-in {u.last_login_at ? fmtDateTime(u.last_login_at) : "never"}{" "}
           {!u.is_active && <Badge tone="off">Deactivated</Badge>}</>} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title="Details and roles">

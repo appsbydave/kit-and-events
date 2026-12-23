@@ -141,7 +141,7 @@ Last updated: 2026-12-21 (phase 2 kits & templates UI; real St Mungo's inventory
 - [x] Stage 2: Home led by the next job (`src/server/services/home.ts`): overdue returns first, then by date; then put-away, events to close and problems; only jobs the person's role allows. Tests: `tests/home.test.ts`
 - [x] Stage 3: picking and returns as tick lists on a phone (`src/components/TickRow.tsx`, `events/[id]/ops.tsx`): grouped by place, one tap to pick, untick or return, less common choices behind the item's name; finished places fold away; picking in bulk takes kit from where it actually is. Test: `tests/e2e/operations.mjs`
 - [x] Stage 4: Inventory (grouped by place on a phone, table on a computer), Events and Locations as tappable lists (`ListRow` in `ui.tsx`); filters are chips under the search box that apply at once (`src/components/FilterBar.tsx`). Tests: `tests/inventory-list.test.ts`, `tests/e2e/lists.mjs`
-- [ ] Stage 5: Settings split into sections (after the Planning Center connection work)
+- [x] Stage 5: Settings split into sections (`src/components/settings-items.ts`): a list on a phone, a side menu on a computer; each section saves only its own fields. Tests: `tests/organisation.test.ts`, `tests/nav.test.ts`, `tests/e2e/settings.mjs`
 
 ## Phase 5: testing, refinement, deployment
 

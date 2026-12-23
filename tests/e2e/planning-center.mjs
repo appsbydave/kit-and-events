@@ -50,7 +50,7 @@ await page.type("#email", "demo-admin@example.org");
 await page.type("#password", "demo-password-123");
 await Promise.all([page.waitForNavigation(), page.click("button[type=submit]")]);
 
-await page.goto(BASE + "/settings");
+await page.goto(BASE + "/settings/planning-center");
 if (await page.$("#pcoAppId")) {
   await page.type("#pcoAppId", "test-app");
   await page.type("#pcoSecret", "wrong");
@@ -89,7 +89,7 @@ if (/Changed in Planning Center/.test(await page.$eval("main", (m) => m.textCont
 await page.screenshot({ path: `${out}/pco-imported.png`, fullPage: true });
 
 // Clean up the demo data: cancel isn't needed; disconnect.
-await page.goto(BASE + "/settings");
+await page.goto(BASE + "/settings/planning-center");
 await click("Disconnect");
 console.log("disconnect:", await status());
 console.log("console errors:", errors.length ? errors : "none");

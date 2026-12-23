@@ -25,12 +25,30 @@ await page.type("#email", "demo-admin@example.org");
 await page.type("#password", "demo-password-123");
 await Promise.all([page.waitForNavigation(), page.click("button[type=submit]")]);
 
+// On a phone, Settings is a list of sections, each with a way back.
+await page.setViewport({ width: 390, height: 844 });
+await page.goto(BASE + "/settings");
+const sections = await page.$$eval("main .list-card a", (as) => as.filter((a) => a.offsetParent).map((a) => a.getAttribute("href")));
+if (sections.length !== 5) fail(`expected 5 sections, saw ${sections}`);
+for (const s of sections) {
+  await page.goto(BASE + s);
+  if (!page.url().endsWith(s)) fail(`${s} did not open`);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fail(`${s} is wider than the phone`);
+}
+await page.goto(BASE + "/settings/event-defaults");
+const minutes = await page.$eval("#defaultTurnaroundMinutes", (i) => i.value);
+await page.$eval("#defaultTurnaroundMinutes", (i) => { i.value = "75"; });
+await page.$$eval("button", (bs) => bs.find((b) => b.textContent.trim() === "Save changes")?.click());
+await wait(2000); await page.reload();
+if (await page.$eval("#defaultTurnaroundMinutes", (i) => i.value) !== "75") fail("turnaround not saved");
+await page.setViewport({ width: 1366, height: 900 });
+
 await page.goto(BASE + "/settings");
 const oldName = await page.$eval("#appName", (i) => i.value);
 await page.$eval("#appName", (i) => { i.value = ""; });
 await page.type("#appName", "Kit Check");
 await (await page.$("#logo")).uploadFile(png);
-await page.$$eval("button", (bs) => bs.find((b) => b.textContent.trim() === "Save settings")?.click());
+await page.$$eval("button", (bs) => bs.find((b) => b.textContent.trim() === "Save changes")?.click());
 await wait(2500);
 console.log("save:", await status());
 await page.reload();
@@ -42,10 +60,15 @@ await page.screenshot({ path: `${out}/settings-branding.png` });
 await page.$eval("#appName", (i) => { i.value = ""; });
 await page.type("#appName", oldName);
 await page.click("input[name=removeLogo]");
-await page.$$eval("button", (bs) => bs.find((b) => b.textContent.trim() === "Save settings")?.click());
+await page.$$eval("button", (bs) => bs.find((b) => b.textContent.trim() === "Save changes")?.click());
 await wait(2500);
 await page.reload();
 if (await page.$("header img")) fail("logo not removed");
+await page.goto(BASE + "/settings/event-defaults");
+if (await page.$eval("#defaultTurnaroundMinutes", (i) => i.value) !== "75") fail("saving Organisation changed the turnaround");
+await page.$eval("#defaultTurnaroundMinutes", (i, v) => { i.value = v; }, minutes);
+await page.$$eval("button", (bs) => bs.find((b) => b.textContent.trim() === "Save changes")?.click());
+await wait(2000);
 
 for (const g of ["volunteer", "event-manager", "admin"]) {
   await page.goto(`${BASE}/help?guide=${g}`);

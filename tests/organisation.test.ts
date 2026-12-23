@@ -18,6 +18,15 @@ describe("Organisation settings", () => {
     await expect(updateOrganisation(org.admin, { name: " ", appName: "x", defaultTurnaroundMinutes: 0 }, null)).rejects.toThrow(/organisation's name/);
   });
 
+  it("saves one section without touching the others", async () => {
+    const one = await makeOrg();
+    await updateOrganisation(one.admin, { name: "First", appName: "Kit", defaultTurnaroundMinutes: 45 }, { set: "data:image/png;base64,AAAA" });
+    await updateOrganisation(one.admin, { name: "Second", appName: "Kit" }, null);
+    await updateOrganisation(one.admin, { defaultTurnaroundMinutes: "0" }, null);
+    expect(await getOrganisation(one.admin)).toMatchObject({ name: "Second", app_name: "Kit", default_turnaround_minutes: 0, logo_url: "data:image/png;base64,AAAA" });
+    await expect(updateOrganisation(one.admin, { defaultTurnaroundMinutes: NaN }, null)).rejects.toThrow(/number of minutes/);
+  });
+
   it("accepts real PNG/JPEG/WebP logos only, by content not by claimed type", async () => {
     const url = await logoToDataUrl(file(PNG));
     expect(url.startsWith("data:image/png;base64,")).toBe(true);
