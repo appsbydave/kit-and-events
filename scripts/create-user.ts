@@ -20,8 +20,8 @@ async function main() {
     console.error(`Usage: --email <email> --name "<name>" --role <${ROLES.join("|")}> [--org "<organisation>"] [--site <siteId>]`);
     process.exit(1);
   }
-  const { url, prepare } = databaseConnection(process.env.DATABASE_URL!);
-  const sql = postgres(url, { prepare, max: 1, onnotice: () => {} });
+  const { url, ...pooling } = databaseConnection(process.env.DATABASE_URL!);
+  const sql = postgres(url, { ...pooling, max: 1, onnotice: () => {} });
   try {
     let [org] = await sql<{ id: string }[]>`SELECT id FROM organisations WHERE NOT is_demo ORDER BY created_at LIMIT 1`;
     if (!org) {

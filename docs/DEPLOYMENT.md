@@ -5,7 +5,7 @@
 | Variable | Required | Notes |
 |---|---|---|
 | `DATABASE_URL` | yes | Postgres 15+ connection string. Needs `pgcrypto`, `btree_gist`, `citext` extensions (available on Supabase, Neon, RDS) |
-| `DATABASE_POOL_SIZE` | no | default 4 per running instance. On serverless hosts use a pooled URL. A Supabase pooler address is always used in transaction mode (port 6543), see `src/lib/db-url.ts` |
+| `DATABASE_POOL_SIZE` | no | default 4 per running instance. On serverless hosts use a pooled URL. A Supabase pooler address is always used in transaction mode (port 6543), one query at a time per connection, see `src/lib/db-url.ts` |
 | `SESSION_TTL_HOURS` | no | default 336 (14 days) |
 | `COOKIE_SECURE` | prod | `true` behind HTTPS |
 | `SETTINGS_ENCRYPTION_KEY` | for Planning Center | Any long random string (e.g. `openssl rand -base64 32`). Encrypts stored connection secrets. Don't change it once set, or Planning Center must be reconnected |

@@ -12,9 +12,11 @@ declare global {
 function createClient() {
   const raw = process.env.DATABASE_URL;
   if (!raw) throw new Error("DATABASE_URL is not set. See .env.example.");
-  const { url, prepare } = databaseConnection(raw);
+  const { url, ...pooling } = databaseConnection(raw);
   return postgres(url, {
-    prepare,
+    ...pooling,
+    // If the database never answers, show an error instead of a page that loads for ever.
+    query_timeout: 30,
     // Small on purpose: two busy instances holding 10 each would use up every client the pooler allows (see below).
     max: Number(process.env.DATABASE_POOL_SIZE ?? 4),
     // Serverless instances can sit idle for a long time and each holds its own pool. Supabase's
