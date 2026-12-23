@@ -27,7 +27,7 @@ function cameraError(e: unknown) {
 }
 
 /** Uses the phone/tablet camera where the browser supports barcode detection; otherwise type or use a scanner. */
-export function CameraScan({ at }: { at: string | null }) {
+export function CameraScan({ at = null, onCode, label = "Scan with camera" }: { at?: string | null; onCode?: (code: string) => void; label?: string }) {
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
   const [on, setOn] = useState(false);
@@ -53,7 +53,8 @@ export function CameraScan({ at }: { at: string | null }) {
           if (value && value !== last) { // ignore the same code held in front of the camera
             last = value;
             if (navigator.vibrate) navigator.vibrate(60);
-            router.push(`/scan?c=${encodeURIComponent(value)}${at ? `&at=${at}` : ""}`);
+            if (onCode) onCode(value);
+            else router.push(`/scan?c=${encodeURIComponent(value)}${at ? `&at=${at}` : ""}`);
           }
           await new Promise((r) => setTimeout(r, 250));
         }
@@ -63,12 +64,12 @@ export function CameraScan({ at }: { at: string | null }) {
       }
     })();
     return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
-  }, [on, at, router]);
+  }, [on, at, router, onCode]);
 
   if (!supported) return <p className="text-xs text-muted">Camera scanning isn&apos;t available in this browser. Use a handheld scanner, type the code, or open the label with your phone&apos;s camera app.</p>;
   return (
     <div className="grid gap-2">
-      <button type="button" className="btn btn-secondary" onClick={() => setOn(!on)}>{on ? "Stop camera" : "Scan with camera"}</button>
+      <button type="button" className="btn btn-secondary" onClick={() => setOn(!on)}>{on ? "Stop camera" : label}</button>
       {on && <video ref={video} className="w-full max-w-sm rounded border border-line" muted playsInline />}
       {msg && <p role="status" className="text-sm text-bad">{msg}</p>}
     </div>
